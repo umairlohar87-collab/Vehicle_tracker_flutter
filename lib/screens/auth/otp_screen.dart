@@ -1,14 +1,12 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/constants.dart';
+import '../../core/theme.dart';
 import '../../providers/auth_provider.dart';
-import '../../services/api_client.dart';
+import 'auth_scaffold.dart';
 
-/// 2FA OTP verification screen.
-///
-/// // TODO: endpoint missing — the current backend (`POST /api/v1/auth/login`)
-/// returns the bearer token directly without an OTP challenge endpoint.
 class OtpScreen extends StatefulWidget {
   const OtpScreen({super.key});
 
@@ -17,120 +15,84 @@ class OtpScreen extends StatefulWidget {
 }
 
 class _OtpScreenState extends State<OtpScreen> {
-  final _codeCtrl = TextEditingController();
+  final _code = TextEditingController();
   bool _busy = false;
   String? _error;
 
   @override
   void dispose() {
-    _codeCtrl.dispose();
+    _code.dispose();
     super.dispose();
   }
 
-  Future<void> _submit() async {
+  Future<void> _verify() async {
     setState(() {
       _busy = true;
       _error = null;
     });
-    try {
-      await context.read<AuthProvider>().verifyOtp(_codeCtrl.text);
-    } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
-    } finally {
-      if (mounted) setState(() => _busy = false);
+    final err = await context.read<AuthProvider>().verifyOtp(_code.text);
+    if (!mounted) return;
+    if (err != null) {
+      setState(() {
+        _busy = false;
+        _error = err;
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final auth = context.watch<AuthProvider>();
-    final theme = Theme.of(context);
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Two-factor authentication'),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () {
-            auth.cancelOtp();
-            if (context.canPop()) {
-              context.pop();
-            } else {
-              context.go('/login');
-            }
-          },
-        ),
-      ),
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+    final email = context.watch<AuthProvider>().pendingUser?.email ?? '';
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) context.read<AuthProvider>().cancelOtp();
+      },
+      child: AuthScaffold(
+        title: 'Verify it’s you',
+        subtitle: 'Enter the 6-digit code for $email',
+        showBack: true,
+        onBack: () => context.read<AuthProvider>().cancelOtp(),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.warning.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(kRadius),
+                border: Border.all(color: AppColors.warning.withValues(alpha: 0.4)),
+              ),
+              child: const Row(
                 children: [
-                  Text(
-                    'Enter verification code',
-                    style: theme.textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    auth.pendingEmail != null
-                        ? 'Enter the 6-digit code for ${auth.pendingEmail}.'
-                        : 'Enter the 6-digit authenticator code.',
-                  ),
-                  const SizedBox(height: 16),
-                  // TODO: endpoint missing — placeholder banner until backend exposes mobile 2FA OTP route.
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Row(
-                        children: [
-                          Icon(Icons.info_outline, color: theme.colorScheme.primary),
-                          const SizedBox(width: 10),
-                          const Expanded(
-                            child: Text(
-                              'Backend /api/v1/auth/login currently completes sign-in directly without an OTP endpoint.',
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  if (_error != null) ...[
-                    Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
-                    const SizedBox(height: 12),
-                  ],
-                  TextField(
-                    controller: _codeCtrl,
-                    keyboardType: TextInputType.number,
-                    maxLength: 6,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(letterSpacing: 8, fontSize: 22),
-                    decoration: const InputDecoration(
-                      labelText: '6-digit OTP',
-                      counterText: '',
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  FilledButton(
-                    onPressed: _busy ? null : _submit,
-                    child: _busy
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Text('Verify code'),
+                  Icon(Icons.sms_outlined, color: AppColors.warning),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: Text.rich(TextSpan(children: [
+                      TextSpan(text: 'Offline demo — your code is '),
+                      TextSpan(text: kDemoOtp, style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 2)),
+                    ])),
                   ),
                 ],
               ),
             ),
-          ),
+            const SizedBox(height: 20),
+            TextField(
+              controller: _code,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              textAlign: TextAlign.center,
+              maxLength: 6,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              style: const TextStyle(fontSize: 28, letterSpacing: 12, fontWeight: FontWeight.w700),
+              decoration: InputDecoration(counterText: '', hintText: '••••••', errorText: _error),
+              onChanged: (v) {
+                if (v.length == 6) _verify();
+              },
+            ),
+            const SizedBox(height: 22),
+            FilledButton(onPressed: _busy ? null : _verify, child: const Text('Verify')),
+          ],
         ),
       ),
     );
