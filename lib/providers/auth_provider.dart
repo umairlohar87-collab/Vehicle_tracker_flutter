@@ -1,208 +1,127 @@
-import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart';
 
-import '../models/auth_models.dart';
-import '../services/api_client.dart';
-import '../services/push_service.dart';
-import '../services/secure_storage_service.dart';
+import '../core/constants.dart';
+import '../models/user.dart';
+import '../repositories/user_repo.dart';
+import '../services/notification_service.dart';
+import '../services/password_hasher.dart';
+import '../services/prefs_service.dart';
+import '../services/session_service.dart';
 
-enum AuthStatus { loading, signedOut, awaitingOtp, signedIn }
+enum AuthStatus { unknown, signedOut, awaitingOtp, locked, signedIn }
 
-/// Manages session restoration, sign-in, sign-up, optional 2FA OTP, and sign-out.
 class AuthProvider extends ChangeNotifier {
-  final ApiClient apiClient;
-  final SecureStorageService storage;
-  final PushService? pushService;
+  final _users = UserRepo();
 
-  AuthStatus _status = AuthStatus.loading;
-  UserProfile? _user;
-  Set<String> _permissions = <String>{};
-  String? _pendingEmail;
-  String? _pendingTempToken;
+  AuthStatus status = AuthStatus.unknown;
+  AppUser? user;
 
-  AuthProvider({
-    required this.apiClient,
-    required this.storage,
-    this.pushService,
-  }) {
-    apiClient.onUnauthorized = () {
-      clearSession();
-    };
-  }
+  /// Credentials passed, waiting for the OTP step.
+  AppUser? _pendingUser;
+  AppUser? get pendingUser => _pendingUser;
 
-  AuthStatus get status => _status;
-  UserProfile? get user => _user;
-  Set<String> get permissions => _permissions;
-  String get serverUrl => apiClient.serverUrl;
-  String? get pendingEmail => _pendingEmail;
+  static final _emailRe = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+  static bool isValidEmail(String e) => _emailRe.hasMatch(e.trim());
 
-  bool can(String permission) => _permissions.contains(permission);
-
-  /// Restores saved server URL and token from FlutterSecureStorage on startup.
-  Future<void> init() async {
-    final savedUrl = await storage.readServerUrl();
-    if (savedUrl != null && savedUrl.isNotEmpty) {
-      apiClient.setServerUrl(savedUrl);
-    }
-
-    final savedToken = await storage.readToken();
-    if (savedToken == null || savedToken.isEmpty) {
-      _status = AuthStatus.signedOut;
-      notifyListeners();
-      return;
-    }
-
-    apiClient.setToken(savedToken);
-    try {
-      await refreshMe();
-      _status = AuthStatus.signedIn;
-      pushService?.registerToken();
-    } on ApiException catch (e) {
-      if (e.statusCode == 401) {
-        await clearSession();
-        return;
-      }
-      // Offline / transient error: keep token and enter signedIn so screens can retry.
-      _status = AuthStatus.signedIn;
-    } catch (_) {
-      _status = AuthStatus.signedIn;
+  /// Auto-login from the stored session.
+  Future<void> bootstrap() async {
+    final id = await SessionService.read();
+    final u = id == null ? null : await _users.findById(id);
+    if (u == null) {
+      await SessionService.clear();
+      status = AuthStatus.signedOut;
+    } else {
+      user = u;
+      status = PrefsService.biometricEnabled ? AuthStatus.locked : AuthStatus.signedIn;
     }
     notifyListeners();
   }
 
-  Future<void> setServerUrl(String url) async {
-    apiClient.setServerUrl(url);
-    await storage.writeServerUrl(apiClient.serverUrl);
-    notifyListeners();
-  }
-
-  Future<void> refreshMe() async {
-    final json = await apiClient.get('/api/v1/me');
-    final me = MeResponse.fromJson(json);
-    _user = me.user;
-    _permissions = me.permissions;
-    notifyListeners();
-  }
-
-  /// Signs in via `POST /api/v1/auth/login`.
-  ///
-  /// The existing Next.js backend returns `{ token, expiresAt, user }` directly.
-  /// If a future update returns `requiresTwoFactor: true` without `token`,
-  /// transitions to [AuthStatus.awaitingOtp] for OTP verification.
-  Future<void> signIn({required String email, required String password}) async {
-    final json = await apiClient.post(
-      '/api/v1/auth/login',
-      body: <String, dynamic>{
-        'email': email.trim(),
-        'password': password,
-      },
-      auth: false,
-    );
-
-    final res = AuthResponse.fromJson(json);
-    if (res.requiresTwoFactor && (res.token == null || res.token!.isEmpty)) {
-      _pendingEmail = email.trim();
-      _pendingTempToken = res.tempToken;
-      _status = AuthStatus.awaitingOtp;
-      notifyListeners();
-      return;
+  /// Returns an error message, or null on success (then OTP is required).
+  Future<String?> login(String email, String password) async {
+    final u = await _users.findByEmail(email);
+    if (u == null || !PasswordHasher.verify(password, u.salt, u.passwordHash)) {
+      return 'Incorrect email or password.';
     }
-
-    if (res.token == null || res.token!.isEmpty) {
-      throw const ApiException(
-        statusCode: 500,
-        message: 'Server did not return an authentication token.',
-      );
-    }
-
-    await _finishAuth(res.token!);
+    _pendingUser = u;
+    status = AuthStatus.awaitingOtp;
+    notifyListeners();
+    return null;
   }
 
-  /// Creates an organization & owner account via `POST /api/v1/auth/register`.
-  Future<void> signUp({
-    required String organizationName,
+  Future<String?> signup({
     required String name,
     required String email,
+    required String phone,
     required String password,
-    required String confirmPassword,
   }) async {
-    final json = await apiClient.post(
-      '/api/v1/auth/register',
-      body: <String, dynamic>{
-        'organizationName': organizationName.trim(),
-        'name': name.trim(),
-        'email': email.trim(),
-        'password': password,
-        'confirmPassword': confirmPassword,
-      },
-      auth: false,
-    );
-
-    final res = AuthResponse.fromJson(json);
-    if (res.token == null || res.token!.isEmpty) {
-      throw const ApiException(
-        statusCode: 500,
-        message: 'Server did not return an authentication token.',
-      );
+    if (await _users.findByEmail(email) != null) {
+      return 'An account with this email already exists.';
     }
-
-    await _finishAuth(res.token!);
+    final salt = PasswordHasher.newSalt();
+    final id = await _users.create(
+      name: name,
+      email: email,
+      phone: phone,
+      passwordHash: PasswordHasher.hash(password, salt),
+      salt: salt,
+    );
+    _pendingUser = await _users.findById(id);
+    status = AuthStatus.awaitingOtp;
+    notifyListeners();
+    return null;
   }
 
-  /// Verifies 2FA OTP code.
-  Future<void> verifyOtp(String code) async {
-    // TODO: endpoint missing — vechicle_tracker/vehicle-tracker/app/api/ has no
-    // mobile 2FA/OTP verification endpoint; POST /api/v1/auth/login returns the
-    // bearer token directly. Kept ready if /api/v1/auth/verify-otp is added later.
-    final trimmed = code.trim();
-    if (trimmed.length != 6) {
-      throw const ApiException(
-        statusCode: 422,
-        message: 'Enter the 6-digit verification code.',
-      );
-    }
-
-    throw ApiException(
-      statusCode: 501,
-      message:
-          '2FA OTP endpoint is not available on the backend yet (pending: ${_pendingEmail ?? _pendingTempToken ?? 'session'}).',
-    );
+  Future<String?> verifyOtp(String code) async {
+    final u = _pendingUser;
+    if (u == null) return 'Session expired. Please log in again.';
+    if (code.trim() != kDemoOtp) return 'Invalid code. Use $kDemoOtp.';
+    await SessionService.save(u.id);
+    user = u;
+    _pendingUser = null;
+    status = AuthStatus.signedIn;
+    notifyListeners();
+    return null;
   }
 
   void cancelOtp() {
-    _pendingEmail = null;
-    _pendingTempToken = null;
-    _status = AuthStatus.signedOut;
+    _pendingUser = null;
+    status = AuthStatus.signedOut;
     notifyListeners();
   }
 
-  Future<void> signOut() async {
-    await pushService?.unregisterToken();
-    await clearSession();
-  }
-
-  Future<void> clearSession() async {
-    apiClient.setToken(null);
-    await storage.deleteToken();
-    _user = null;
-    _permissions = <String>{};
-    _pendingEmail = null;
-    _pendingTempToken = null;
-    _status = AuthStatus.signedOut;
+  void unlock() {
+    if (user == null) return;
+    status = AuthStatus.signedIn;
     notifyListeners();
   }
 
-  Future<void> _finishAuth(String token) async {
-    apiClient.setToken(token);
-    await storage.writeToken(token);
-    try {
-      await refreshMe();
-    } catch (_) {
-      // Keep token even if /api/v1/me briefly fails; home screen can retry.
-    }
-    _pendingEmail = null;
-    _pendingTempToken = null;
-    _status = AuthStatus.signedIn;
+  Future<void> logout() async {
+    await SessionService.clear();
+    await NotificationService.cancelAll();
+    user = null;
+    _pendingUser = null;
+    status = AuthStatus.signedOut;
     notifyListeners();
-    pushService?.registerToken();
+  }
+
+  Future<String?> updateProfile({required String name, required String email, required String phone}) async {
+    final u = user!;
+    final other = await _users.findByEmail(email);
+    if (other != null && other.id != u.id) return 'That email is used by another account.';
+    await _users.updateProfile(u.id, name: name, email: email, phone: phone);
+    user = await _users.findById(u.id);
+    notifyListeners();
+    return null;
+  }
+
+  Future<String?> changePassword(String current, String next) async {
+    final u = user!;
+    if (!PasswordHasher.verify(current, u.salt, u.passwordHash)) return 'Current password is incorrect.';
+    final salt = PasswordHasher.newSalt();
+    await _users.updatePassword(u.id, passwordHash: PasswordHasher.hash(next, salt), salt: salt);
+    user = await _users.findById(u.id);
+    notifyListeners();
+    return null;
   }
 }
