@@ -1,0 +1,63 @@
+import 'package:material_ui/material_ui.dart';
+
+/// Currency symbol shown throughout the app. Change here to localise.
+const String kCurrency = 'Rs';
+
+/// OTP code accepted by the offline demo verification screen.
+const String kDemoOtp = '123456';
+
+/// Seeded demo account (created on first launch).
+const String kDemoEmail = 'demo@vehicletracker.app';
+const String kDemoPassword = 'demo1234';
+
+const List<String> kFuelTypes = ['Petrol', 'Diesel', 'CNG', 'Hybrid', 'Electric'];
+
+const List<String> kExpenseCategories = [
+  'fuel',
+  'service',
+  'insurance',
+  'toll',
+  'parking',
+  'repair',
+  'other',
+];
+
+const Map<String, IconData> kExpenseIcons = {
+  'fuel': Icons.local_gas_station_outlined,
+  'service': Icons.build_outlined,
+  'insurance': Icons.verified_user_outlined,
+  'toll': Icons.toll_outlined,
+  'parking': Icons.local_parking_outlined,
+  'repair': Icons.car_repair_outlined,
+  'other': Icons.receipt_long_outlined,
+};
+
+const List<String> kReminderTypes = [
+  'Oil Change',
+  'Service',
+  'Insurance',
+  'Tyre Rotation',
+  'Registration',
+  'Other',
+];
+
+const List<String> kShareRoles = ['viewer', 'editor'];
+
+/// Alert type keys and display labels.
+const Map<String, String> kAlertLabels = {
+  'IGNITION_ON': 'Ignition On',
+  'THEFT_ALERT': 'Theft Alert',
+  'OVERSPEED': 'Overspeed',
+  'LOW_FUEL': 'Low Fuel',
+  'MAINTENANCE_DUE': 'Maintenance Due',
+};
+
+const Map<String, IconData> kAlertIcons = {
+  'IGNITION_ON': Icons.power_settings_new,
+  'THEFT_ALERT': Icons.shield_outlined,
+  'OVERSPEED': Icons.speed,
+  'LOW_FUEL': Icons.local_gas_station_outlined,
+  'MAINTENANCE_DUE': Icons.build_circle_outlined,
+};
+
+String capitalize(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
