@@ -1,106 +1,107 @@
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
-import '../../core/routes.dart';
+import '../../core/nav.dart';
+import '../../core/theme.dart';
+import '../../providers/notification_provider.dart';
+import '../../providers/refresh.dart';
+import '../../services/notification_service.dart';
+import '../../services/prefs_service.dart';
 import '../../widgets/app_drawer.dart';
+import '../notifications_screen.dart';
+import '../reminders/reminder_form_screen.dart';
 import '../tabs/analysis_tab.dart';
 import '../tabs/dashboard_tab.dart';
 import '../tabs/profile_tab.dart';
 import '../tabs/reminder_tab.dart';
 import '../tabs/vehicles_tab.dart';
+import '../vehicles/vehicle_form_screen.dart';
 
-/// Main authenticated shell with 5 bottom tabs preserved via [IndexedStack]
-/// and a [Drawer] containing all 12 sidebar items.
 class HomeShell extends StatefulWidget {
-  final int initialTabIndex;
-
-  const HomeShell({super.key, this.initialTabIndex = 0});
+  const HomeShell({super.key});
 
   @override
   State<HomeShell> createState() => _HomeShellState();
 }
 
 class _HomeShellState extends State<HomeShell> {
-  late int _currentIndex;
+  int _index = 0;
 
-  static const List<String> _tabTitles = [
-    'Dashboard',
-    'Vehicle',
-    'Reminder',
-    'Analysis',
-    'Profile',
-  ];
-
-  final List<Widget> _tabs = const [
-    DashboardTab(),
-    VehiclesTab(),
-    ReminderTab(),
-    AnalysisTab(),
-    ProfileTab(),
-  ];
+  static const _titles = ['Dashboard', 'Vehicles', 'Reminders', 'Analysis', 'Profile'];
 
   @override
   void initState() {
     super.initState();
-    _currentIndex = widget.initialTabIndex.clamp(0, _tabs.length - 1);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await refreshAll(context);
+      if (PrefsService.notificationsEnabled) {
+        await NotificationService.requestPermission();
+      }
+    });
   }
 
-  @override
-  void didUpdateWidget(covariant HomeShell oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.initialTabIndex != widget.initialTabIndex) {
-      _currentIndex = widget.initialTabIndex.clamp(0, _tabs.length - 1);
+  void _goTo(int i) => setState(() => _index = i);
+
+  Widget? _fab() {
+    switch (_index) {
+      case 1:
+        return FloatingActionButton.extended(
+          onPressed: () => push(context, const VehicleFormScreen()),
+          icon: const Icon(Icons.add),
+          label: const Text('Add vehicle'),
+        );
+      case 2:
+        return FloatingActionButton.extended(
+          onPressed: () => push(context, const ReminderFormScreen()),
+          icon: const Icon(Icons.add_alert_outlined),
+          label: const Text('Add reminder'),
+        );
+      default:
+        return null;
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final unread = context.watch<NotificationProvider>().unreadCount;
     return Scaffold(
       appBar: AppBar(
-        title: Text(_tabTitles[_currentIndex]),
+        title: Text(_titles[_index]),
         actions: [
           IconButton(
             tooltip: 'Notifications',
-            icon: const Icon(Icons.notifications_outlined),
-            onPressed: () => context.pushNamed(AppRoutes.notifications),
+            onPressed: () => push(context, const NotificationsScreen()),
+            icon: Badge(
+              isLabelVisible: unread > 0,
+              label: Text('$unread'),
+              backgroundColor: AppColors.danger,
+              child: const Icon(Icons.notifications_none),
+            ),
           ),
+          const SizedBox(width: 4),
         ],
       ),
-      drawer: const AppDrawer(),
+      drawer: AppDrawer(onDashboard: () => _goTo(0)),
+      floatingActionButton: _fab(),
       body: IndexedStack(
-        index: _currentIndex,
-        children: _tabs,
+        index: _index,
+        children: [
+          DashboardTab(onNavigateTab: _goTo),
+          const VehiclesTab(),
+          const ReminderTab(),
+          const AnalysisTab(),
+          const ProfileTab(),
+        ],
       ),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _currentIndex,
-        type: BottomNavigationBarType.fixed,
-        onTap: (index) => setState(() => _currentIndex = index),
-        items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.dashboard_outlined),
-            activeIcon: Icon(Icons.dashboard),
-            label: 'Dashboard',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.directions_car_outlined),
-            activeIcon: Icon(Icons.directions_car),
-            label: 'Vehicle',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.event_note_outlined),
-            activeIcon: Icon(Icons.event_note),
-            label: 'Reminder',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.analytics_outlined),
-            activeIcon: Icon(Icons.analytics),
-            label: 'Analysis',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.person_outline),
-            activeIcon: Icon(Icons.person),
-            label: 'Profile',
-          ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _index,
+        onDestinationSelected: _goTo,
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.dashboard_outlined), selectedIcon: Icon(Icons.dashboard), label: 'Dashboard'),
+          NavigationDestination(icon: Icon(Icons.directions_car_outlined), selectedIcon: Icon(Icons.directions_car), label: 'Vehicle'),
+          NavigationDestination(icon: Icon(Icons.alarm_outlined), selectedIcon: Icon(Icons.alarm), label: 'Reminder'),
+          NavigationDestination(icon: Icon(Icons.insights_outlined), selectedIcon: Icon(Icons.insights), label: 'Analysis'),
+          NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Profile'),
         ],
       ),
     );

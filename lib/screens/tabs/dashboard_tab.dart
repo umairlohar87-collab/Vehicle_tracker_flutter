@@ -1,273 +1,172 @@
-import 'package:fl_chart/fl_chart.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/constants.dart';
 import '../../core/format.dart';
-import '../../core/routes.dart';
+import '../../core/nav.dart';
 import '../../core/theme.dart';
-import '../../models/fleet_models.dart';
+import '../../models/alert.dart';
+import '../../models/reminder.dart';
 import '../../providers/auth_provider.dart';
-import '../../services/api_client.dart';
+import '../../providers/expense_provider.dart';
+import '../../providers/notification_provider.dart';
+import '../../providers/refresh.dart';
+import '../../providers/refueling_provider.dart';
+import '../../providers/reminder_provider.dart';
+import '../../providers/vehicle_provider.dart';
 import '../../widgets/common_widgets.dart';
+import '../expenses/add_expense_screen.dart';
+import '../refueling/add_refueling_screen.dart';
+import '../reminders/reminder_form_screen.dart';
+import '../reports/monthly_report_screen.dart';
 
-class DashboardTab extends StatefulWidget {
-  const DashboardTab({super.key});
-
-  @override
-  State<DashboardTab> createState() => _DashboardTabState();
-}
-
-class _DashboardTabState extends State<DashboardTab> {
-  DashboardResponse? _data;
-  int? _maintenanceCostCents;
-  String? _error;
-  bool _loading = true;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    final api = context.read<ApiClient>();
-    setState(() {
-      if (_data == null) _loading = true;
-      _error = null;
-    });
-
-    try {
-      final dashJson = await api.get('/api/v1/dashboard');
-      final dash = DashboardResponse.fromJson(dashJson);
-
-      int? totalCostCents;
-      try {
-        final maintJson = await api.get('/api/v1/maintenance');
-        final records = ((maintJson['records'] as List<dynamic>?) ?? const [])
-            .map((e) => MaintenanceRecord.fromJson(e as Map<String, dynamic>))
-            .toList();
-        totalCostCents = records.fold<int>(
-          0,
-          (sum, r) => sum + (r.costCents ?? 0),
-        );
-      } catch (_) {
-        // Ignore if role cannot read maintenance or offline.
-      }
-
-      if (!mounted) return;
-      setState(() {
-        _data = dash;
-        _maintenanceCostCents = totalCostCents;
-        _loading = false;
-      });
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.message;
-        _loading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.toString();
-        _loading = false;
-      });
-    }
-  }
+class DashboardTab extends StatelessWidget {
+  final ValueChanged<int> onNavigateTab;
+  const DashboardTab({super.key, required this.onNavigateTab});
 
   @override
   Widget build(BuildContext context) {
-    final auth = context.watch<AuthProvider>();
-    final theme = Theme.of(context);
+    final user = context.watch<AuthProvider>().user;
+    final vehicles = context.watch<VehicleProvider>().vehicles;
+    final refuelings = context.watch<RefuelingProvider>().items;
+    final expenses = context.watch<ExpenseProvider>().items;
+    final reminders = context.watch<ReminderProvider>();
+    final alerts = context.watch<NotificationProvider>().alerts.take(5).toList();
 
-    if (_loading && _data == null) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    if (_error != null && _data == null) {
-      return ErrorRetryView(message: _error!, onRetry: _load);
-    }
-
-    final d = _data;
-    if (d == null) {
-      return ErrorRetryView(message: 'Unable to load dashboard.', onRetry: _load);
-    }
-
-    final s = d.summary;
-    final trendKm = d.trend.fold<double>(0, (sum, p) => sum + p.km);
-    final trendTrips = d.trend.fold<int>(0, (sum, p) => sum + p.trips);
+    final now = DateTime.now();
+    bool thisMonth(DateTime d) => d.year == now.year && d.month == now.month;
+    final fuelMonth = refuelings.where((r) => thisMonth(r.date)).fold(0.0, (s, r) => s + r.totalCost);
+    final expMonth = expenses.where((e) => thisMonth(e.date)).fold(0.0, (s, e) => s + e.amount);
+    final overdue = reminders.withStatus(ReminderStatus.overdue).length;
+    final upcoming = reminders.withStatus(ReminderStatus.upcoming).length;
+    final totalKm = vehicles.fold(0.0, (s, v) => s + v.odometer);
 
     return RefreshIndicator(
-      onRefresh: _load,
+      onRefresh: () => refreshAll(context),
       child: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
         children: [
-          if (auth.user != null) ...[
-            Text(
-              'Welcome, ${auth.user!.displayName}',
-              style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            Text(
-              auth.user!.org.name,
-              style: theme.textTheme.bodySmall,
-            ),
-            const SizedBox(height: 14),
-          ],
-          GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 8,
-            crossAxisSpacing: 8,
-            childAspectRatio: 1.45,
-            children: [
-              StatCard(
-                label: 'Vehicles',
-                value: '${s.vehicles}',
-                icon: Icons.directions_car_outlined,
-                hint: '${s.devices} trackers',
-              ),
-              StatCard(
-                label: 'Online',
-                value: '${s.onlineDevices}',
-                icon: Icons.sensors,
-                toneColor: s.onlineDevices > 0 ? AppColors.success : null,
-                hint: 'of ${s.devices} trackers',
-              ),
-              StatCard(
-                label: 'Open alerts',
-                value: '${s.openAlerts}',
-                icon: Icons.notifications_active_outlined,
-                toneColor: s.openAlerts > 0 ? AppColors.danger : null,
-                hint: 'unacknowledged',
-              ),
-              StatCard(
-                label: _maintenanceCostCents != null ? 'Maint. cost' : 'Active trips',
-                value: _maintenanceCostCents != null
-                    ? Formatters.moneyCents(_maintenanceCostCents)
-                    : '${s.activeTrips}',
-                icon: _maintenanceCostCents != null
-                    ? Icons.attach_money
-                    : Icons.route_outlined,
-                hint: _maintenanceCostCents != null
-                    ? '${s.activeTrips} active trips'
-                    : 'on the road',
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          if (d.trend.isNotEmpty) ...[
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          PageBody(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  'Distance (last 14 days)',
-                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                Text('${greeting()},', style: const TextStyle(color: AppColors.textSecondary, fontSize: 15)),
+                Text(user?.name.split(' ').first ?? '', style: Theme.of(context).textTheme.headlineSmall),
+                const SizedBox(height: 16),
+                StatGrid(children: [
+                  StatCard(
+                    label: 'Vehicles',
+                    value: '${vehicles.length}',
+                    icon: Icons.directions_car_outlined,
+                    onTap: () => onNavigateTab(1),
+                  ),
+                  StatCard(
+                    label: 'Fuel this month',
+                    value: money(fuelMonth),
+                    icon: Icons.local_gas_station_outlined,
+                    color: AppColors.warning,
+                  ),
+                  StatCard(
+                    label: 'Expenses this month',
+                    value: money(expMonth),
+                    icon: Icons.receipt_long_outlined,
+                    color: AppColors.success,
+                  ),
+                  StatCard(
+                    label: overdue > 0 ? '$overdue overdue reminder${overdue == 1 ? '' : 's'}' : 'Upcoming reminders',
+                    value: overdue > 0 ? '$overdue' : '$upcoming',
+                    icon: Icons.alarm_outlined,
+                    color: overdue > 0 ? AppColors.danger : AppColors.primary,
+                    onTap: () => onNavigateTab(2),
+                  ),
+                ]),
+                const SizedBox(height: 12),
+                AppCard(
+                  child: Row(
+                    children: [
+                      const IconBubble(Icons.speed),
+                      const SizedBox(width: 12),
+                      const Expanded(child: Text('Total fleet odometer', style: TextStyle(color: AppColors.textSecondary))),
+                      Text(km(totalKm), style: const TextStyle(fontWeight: FontWeight.w700)),
+                    ],
+                  ),
                 ),
-                Text(
-                  '${trendKm.toStringAsFixed(0)} km · $trendTrips trips',
-                  style: theme.textTheme.bodySmall,
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 16, 12, 8),
-                child: SizedBox(
-                  height: 160,
-                  child: BarChart(
-                    BarChartData(
-                      gridData: const FlGridData(show: false),
-                      borderData: FlBorderData(show: false),
-                      titlesData: FlTitlesData(
-                        leftTitles: const AxisTitles(
-                          sideTitles: SideTitles(showTitles: false),
-                        ),
-                        rightTitles: const AxisTitles(
-                          sideTitles: SideTitles(showTitles: false),
-                        ),
-                        topTitles: const AxisTitles(
-                          sideTitles: SideTitles(showTitles: false),
-                        ),
-                        bottomTitles: AxisTitles(
-                          sideTitles: SideTitles(
-                            showTitles: true,
-                            reservedSize: 22,
-                            getTitlesWidget: (val, meta) {
-                              final idx = val.toInt();
-                              if (idx < 0 || idx >= d.trend.length) {
-                                return const SizedBox.shrink();
-                              }
-                              if (idx != 0 &&
-                                  idx != d.trend.length - 1 &&
-                                  idx != d.trend.length ~/ 2) {
-                                return const SizedBox.shrink();
-                              }
-                              final raw = d.trend[idx].day;
-                              final label = raw.length >= 10
-                                  ? raw.substring(5).replaceAll('-', '/')
-                                  : raw;
-                              return Text(label, style: const TextStyle(fontSize: 10));
-                            },
-                          ),
-                        ),
-                      ),
-                      barGroups: [
-                        for (int i = 0; i < d.trend.length; i++)
-                          BarChartGroupData(
-                            x: i,
-                            barRods: [
-                              BarChartRodData(
-                                toY: d.trend[i].km,
-                                color: theme.colorScheme.primary,
-                                width: 10,
-                                borderRadius: BorderRadius.circular(3),
-                              ),
-                            ],
-                          ),
+                const SizedBox(height: 12),
+                const SectionHeader('Quick actions'),
+                StatGrid(children: [
+                  _QuickAction(Icons.local_gas_station, 'Add Refueling', () => push(context, const AddRefuelingScreen())),
+                  _QuickAction(Icons.add_card, 'Add Expense', () => push(context, const AddExpenseScreen())),
+                  _QuickAction(Icons.add_alert, 'Add Reminder', () => push(context, const ReminderFormScreen())),
+                  _QuickAction(Icons.calendar_month, 'Monthly Report', () => push(context, const MonthlyReportScreen())),
+                ]),
+                const SizedBox(height: 12),
+                const SectionHeader('Recent alerts'),
+                if (alerts.isEmpty)
+                  const AppCard(child: Text('No alerts yet.', style: TextStyle(color: AppColors.textSecondary)))
+                else
+                  AppCard(
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < alerts.length; i++) ...[
+                          if (i > 0) const Divider(height: 1, indent: 68),
+                          AlertTile(alert: alerts[i]),
+                        ],
                       ],
                     ),
                   ),
-                ),
-              ),
+              ],
             ),
-            const SizedBox(height: 18),
-          ],
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Recent alerts',
-                style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-              ),
-              TextButton(
-                onPressed: () => context.pushNamed(AppRoutes.notifications),
-                child: const Text('View all'),
-              ),
-            ],
-          ),
-          Card(
-            child: d.recentAlerts.isEmpty
-                ? const EmptyStateView(
-                    icon: Icons.check_circle_outline,
-                    title: 'All quiet',
-                    subtitle: 'No recent alerts recorded.',
-                  )
-                : Column(
-                    children: [
-                      for (int i = 0; i < d.recentAlerts.length; i++) ...[
-                        if (i > 0) const Divider(height: 1),
-                        AlertListTile(
-                          alert: d.recentAlerts[i],
-                          onTap: () => context.pushNamed(AppRoutes.notifications),
-                        ),
-                      ],
-                    ],
-                  ),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _QuickAction extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  const _QuickAction(this.icon, this.label, this.onTap);
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      onTap: onTap,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+      child: Row(
+        children: [
+          IconBubble(icon, size: 36),
+          const SizedBox(width: 10),
+          Expanded(child: Text(label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
+        ],
+      ),
+    );
+  }
+}
+
+Color alertColor(String type) => switch (type) {
+      'IGNITION_ON' => AppColors.primary,
+      'THEFT_ALERT' => AppColors.danger,
+      'OVERSPEED' => AppColors.danger,
+      'LOW_FUEL' => AppColors.warning,
+      _ => AppColors.warning,
+    };
+
+class AlertTile extends StatelessWidget {
+  final VehicleAlert alert;
+  const AlertTile({super.key, required this.alert});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = alertColor(alert.type);
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+      leading: IconBubble(kAlertIcons[alert.type] ?? Icons.warning_amber, color: color),
+      title: Text(kAlertLabels[alert.type] ?? alert.type, style: const TextStyle(fontWeight: FontWeight.w600)),
+      subtitle: Text(alert.message, maxLines: 2, overflow: TextOverflow.ellipsis),
+      trailing: Text(relativeTime(alert.createdAt), style: const TextStyle(fontSize: 11, color: AppColors.textSecondary)),
     );
   }
 }
