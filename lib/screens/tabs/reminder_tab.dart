@@ -2,167 +2,154 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/format.dart';
+import '../../core/nav.dart';
 import '../../core/theme.dart';
-import '../../models/fleet_models.dart';
-import '../../providers/auth_provider.dart';
-import '../../services/api_client.dart';
+import '../../models/reminder.dart';
+import '../../providers/refresh.dart';
+import '../../providers/reminder_provider.dart';
+import '../../providers/vehicle_provider.dart';
 import '../../widgets/common_widgets.dart';
+import '../reminders/reminder_form_screen.dart';
 
-/// Upcoming & overdue maintenance reminders backed by `/api/v1/maintenance`.
-class ReminderTab extends StatefulWidget {
+class ReminderTab extends StatelessWidget {
   const ReminderTab({super.key});
 
   @override
-  State<ReminderTab> createState() => _ReminderTabState();
+  Widget build(BuildContext context) {
+    final rp = context.watch<ReminderProvider>();
+    context.watch<VehicleProvider>(); // status depends on odometer
+    final overdue = rp.withStatus(ReminderStatus.overdue);
+    final upcoming = rp.withStatus(ReminderStatus.upcoming);
+    final done = rp.withStatus(ReminderStatus.done);
+
+    return RefreshIndicator(
+      onRefresh: () => refreshAll(context),
+      child: rp.items.isEmpty
+          ? ListView(children: [
+              EmptyState(
+                icon: Icons.alarm_outlined,
+                title: 'No reminders',
+                message: 'Never miss an oil change, service or insurance renewal.',
+                action: FilledButton.icon(
+                  onPressed: () => push(context, const ReminderFormScreen()),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Add reminder'),
+                ),
+              ),
+            ])
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+              children: [
+                PageBody(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _Group('Overdue', overdue, AppColors.danger),
+                      _Group('Upcoming', upcoming, AppColors.primary),
+                      _Group('Done', done, AppColors.success),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
 }
 
-class _ReminderTabState extends State<ReminderTab> {
-  List<MaintenanceRecord> _records = const [];
-  String _filter = 'open'; // open | overdue | done | all
-  bool _loading = true;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    final api = context.read<ApiClient>();
-    setState(() {
-      if (_records.isEmpty) _loading = true;
-      _error = null;
-    });
-    try {
-      final json = await api.get('/api/v1/maintenance');
-      final list = ((json['records'] as List<dynamic>?) ?? const [])
-          .map((e) => MaintenanceRecord.fromJson(e as Map<String, dynamic>))
-          .toList();
-      if (!mounted) return;
-      setState(() {
-        _records = list;
-        _loading = false;
-      });
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.message;
-        _loading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.toString();
-        _loading = false;
-      });
-    }
-  }
-
-  Future<void> _markComplete(MaintenanceRecord r) async {
-    final api = context.read<ApiClient>();
-    try {
-      await api.post('/api/v1/maintenance/${r.id}/complete');
-      await _load();
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString())),
-      );
-    }
-  }
+class _Group extends StatelessWidget {
+  final String title;
+  final List<Reminder> items;
+  final Color color;
+  const _Group(this.title, this.items, this.color);
 
   @override
   Widget build(BuildContext context) {
-    final canWrite = context.watch<AuthProvider>().can('vehicle:write');
+    if (items.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 8, bottom: 8),
+          child: Row(children: [
+            Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+            const SizedBox(width: 8),
+            Text('$title (${items.length})', style: Theme.of(context).textTheme.titleMedium),
+          ]),
+        ),
+        for (final r in items) ...[_ReminderCard(r: r, color: color), const SizedBox(height: 10)],
+      ],
+    );
+  }
+}
 
-    if (_loading && _records.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
+class _ReminderCard extends StatelessWidget {
+  final Reminder r;
+  final Color color;
+  const _ReminderCard({required this.r, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final v = context.watch<VehicleProvider>().find(r.vehicleId);
+    final rp = context.read<ReminderProvider>();
+    String due;
+    if (r.dueDate != null) {
+      final days = dateOnly(r.dueDate!).difference(dateOnly(DateTime.now())).inDays;
+      final rel = r.isDone
+          ? ''
+          : days == 0
+              ? ' · today'
+              : days > 0
+                  ? ' · in $days day${days == 1 ? '' : 's'}'
+                  : ' · ${-days} day${days == -1 ? '' : 's'} ago';
+      due = 'Due ${dateLabel(r.dueDate!)}$rel';
+    } else {
+      final left = (r.dueOdometer ?? 0) - (v?.odometer ?? 0);
+      due = 'Due at ${km(r.dueOdometer ?? 0)}${r.isDone ? '' : left > 0 ? ' · ${km(left)} to go' : ' · reached'}';
     }
-    if (_error != null && _records.isEmpty) {
-      return ErrorRetryView(message: _error!, onRetry: _load);
-    }
 
-    final shown = _records.where((r) {
-      switch (_filter) {
-        case 'overdue':
-          return r.isOverdue;
-        case 'done':
-          return r.status == 'COMPLETED' || r.status == 'CANCELLED';
-        case 'all':
-          return true;
-        default:
-          return r.status == 'SCHEDULED' || r.status == 'IN_PROGRESS';
-      }
-    }).toList();
-
-    return RefreshIndicator(
-      onRefresh: _load,
-      child: ListView(
-        padding: const EdgeInsets.all(16),
+    return AppCard(
+      padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+      child: Row(
         children: [
-          SegmentedButton<String>(
-            segments: const [
-              ButtonSegment(value: 'open', label: Text('Upcoming')),
-              ButtonSegment(value: 'overdue', label: Text('Overdue')),
-              ButtonSegment(value: 'done', label: Text('Done')),
-              ButtonSegment(value: 'all', label: Text('All')),
-            ],
-            selected: {_filter},
-            onSelectionChanged: (v) => setState(() => _filter = v.first),
+          Checkbox(
+            value: r.isDone,
+            activeColor: AppColors.success,
+            onChanged: (val) async {
+              await rp.setDone(r, val ?? false);
+              if (context.mounted) showSnack(context, val == true ? 'Marked as done' : 'Marked as not done');
+            },
           ),
-          const SizedBox(height: 12),
-          Card(
-            child: shown.isEmpty
-                ? const EmptyStateView(
-                    icon: Icons.event_available_outlined,
-                    title: 'No reminders here',
-                    subtitle: 'Scheduled maintenance reminders will appear here.',
-                  )
-                : Column(
-                    children: [
-                      for (int i = 0; i < shown.length; i++) ...[
-                        if (i > 0) const Divider(height: 1),
-                        ListTile(
-                          leading: Icon(
-                            shown[i].isOverdue
-                                ? Icons.warning_amber_rounded
-                                : Icons.build_outlined,
-                            color: shown[i].isOverdue
-                                ? AppColors.danger
-                                : null,
-                          ),
-                          title: Text(shown[i].title),
-                          subtitle: Text(
-                            [
-                              if (shown[i].vehicle != null) shown[i].vehicle!.plate,
-                              Formatters.humanize(shown[i].kind),
-                              if (shown[i].dueAt != null)
-                                'Due ${Formatters.date(shown[i].dueAt)}',
-                              if (shown[i].dueOdometer != null)
-                                'at ${Formatters.odometer(shown[i].dueOdometer)}',
-                              if (shown[i].costCents != null)
-                                Formatters.moneyCents(shown[i].costCents),
-                            ].join(' · '),
-                          ),
-                          trailing: canWrite &&
-                                  (shown[i].status == 'SCHEDULED' ||
-                                      shown[i].status == 'IN_PROGRESS')
-                              ? IconButton(
-                                  tooltip: 'Mark done',
-                                  icon: const Icon(Icons.check_circle_outline),
-                                  onPressed: () => _markComplete(shown[i]),
-                                )
-                              : StatusBadge(
-                                  label: Formatters.humanize(shown[i].status),
-                                  color: shown[i].status == 'COMPLETED'
-                                      ? AppColors.success
-                                      : AppColors.info,
-                                ),
-                        ),
-                      ],
-                    ],
-                  ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(r.title,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      decoration: r.isDone ? TextDecoration.lineThrough : null,
+                      color: r.isDone ? AppColors.textSecondary : AppColors.text,
+                    )),
+                const SizedBox(height: 2),
+                Text('${r.type} · ${v?.name ?? ''}', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                const SizedBox(height: 2),
+                Text(due, style: TextStyle(fontSize: 12, color: color, fontWeight: FontWeight.w600)),
+              ],
+            ),
+          ),
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.more_vert, color: AppColors.textSecondary),
+            onSelected: (action) async {
+              if (action == 'done') {
+                await rp.setDone(r, !r.isDone);
+              } else if (action == 'delete') {
+                final ok = await confirmDialog(context, title: 'Delete reminder?', message: '“${r.title}” will be removed.');
+                if (ok) await rp.delete(r);
+              }
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(value: 'done', child: Text(r.isDone ? 'Mark as not done' : 'Mark as done')),
+              const PopupMenuItem(value: 'delete', child: Text('Delete')),
+            ],
           ),
         ],
       ),
