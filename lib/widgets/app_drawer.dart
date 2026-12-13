@@ -1,108 +1,37 @@
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../core/routes.dart';
+import '../core/format.dart';
+import '../core/nav.dart';
+import '../core/theme.dart';
 import '../providers/auth_provider.dart';
-
-class DrawerNavItem {
-  final String title;
-  final String routeName;
-  final IconData icon;
-  final String group;
-
-  const DrawerNavItem({
-    required this.title,
-    required this.routeName,
-    required this.icon,
-    required this.group,
-  });
-}
-
-/// All 12 sidebar items requested for the navigation drawer.
-const List<DrawerNavItem> kDrawerItems = [
-  DrawerNavItem(
-    title: 'Add Refueling',
-    routeName: AppRoutes.addRefueling,
-    icon: Icons.local_gas_station_outlined,
-    group: 'Refueling',
-  ),
-  DrawerNavItem(
-    title: 'Refueling Log',
-    routeName: AppRoutes.refuelingLog,
-    icon: Icons.receipt_long_outlined,
-    group: 'Refueling',
-  ),
-  DrawerNavItem(
-    title: 'Refueling Summary',
-    routeName: AppRoutes.refuelingSummary,
-    icon: Icons.summarize_outlined,
-    group: 'Refueling',
-  ),
-  DrawerNavItem(
-    title: 'Top History',
-    routeName: AppRoutes.topHistory,
-    icon: Icons.history_outlined,
-    group: 'History & Reports',
-  ),
-  DrawerNavItem(
-    title: 'Add Expense',
-    routeName: AppRoutes.addExpense,
-    icon: Icons.add_card_outlined,
-    group: 'Expenses',
-  ),
-  DrawerNavItem(
-    title: 'Expense Log',
-    routeName: AppRoutes.expenseLog,
-    icon: Icons.list_alt_outlined,
-    group: 'Expenses',
-  ),
-  DrawerNavItem(
-    title: 'Expense Summary',
-    routeName: AppRoutes.expenseSummary,
-    icon: Icons.pie_chart_outline,
-    group: 'Expenses',
-  ),
-  DrawerNavItem(
-    title: 'Monthly Report',
-    routeName: AppRoutes.monthlyReport,
-    icon: Icons.calendar_month_outlined,
-    group: 'History & Reports',
-  ),
-  DrawerNavItem(
-    title: 'Shared Vehicles',
-    routeName: AppRoutes.sharedVehicles,
-    icon: Icons.share_outlined,
-    group: 'Fleet & Account',
-  ),
-  DrawerNavItem(
-    title: 'Pending Invitations',
-    routeName: AppRoutes.pendingInvitations,
-    icon: Icons.mail_outline,
-    group: 'Fleet & Account',
-  ),
-  DrawerNavItem(
-    title: 'Notification',
-    routeName: AppRoutes.notifications,
-    icon: Icons.notifications_outlined,
-    group: 'Fleet & Account',
-  ),
-  DrawerNavItem(
-    title: 'Subscription',
-    routeName: AppRoutes.subscription,
-    icon: Icons.workspace_premium_outlined,
-    group: 'Fleet & Account',
-  ),
-];
+import '../providers/notification_provider.dart';
+import '../screens/expenses/add_expense_screen.dart';
+import '../screens/expenses/expense_log_screen.dart';
+import '../screens/expenses/expense_summary_screen.dart';
+import '../screens/notifications_screen.dart';
+import '../screens/refueling/add_refueling_screen.dart';
+import '../screens/refueling/refueling_log_screen.dart';
+import '../screens/refueling/refueling_summary_screen.dart';
+import '../screens/reports/monthly_report_screen.dart';
+import '../screens/reports/top_history_screen.dart';
+import '../screens/sharing/pending_invitations_screen.dart';
+import '../screens/sharing/shared_vehicles_screen.dart';
+import '../screens/subscription_screen.dart';
 
 class AppDrawer extends StatelessWidget {
-  const AppDrawer({super.key});
+  final VoidCallback onDashboard;
+  const AppDrawer({super.key, required this.onDashboard});
 
   @override
   Widget build(BuildContext context) {
-    final auth = context.watch<AuthProvider>();
-    final user = auth.user;
-    final theme = Theme.of(context);
+    final user = context.watch<AuthProvider>().user;
+    final notifications = context.watch<NotificationProvider>();
+
+    void open(Widget page) {
+      Navigator.pop(context);
+      push(context, page);
+    }
 
     return Drawer(
       child: SafeArea(
@@ -110,47 +39,27 @@ class AppDrawer extends StatelessWidget {
           children: [
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
-              decoration: BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(color: theme.dividerColor),
-                ),
-              ),
+              margin: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(kRadius)),
               child: Row(
                 children: [
                   CircleAvatar(
-                    radius: 22,
-                    backgroundColor: theme.colorScheme.primary,
-                    foregroundColor: theme.colorScheme.onPrimary,
-                    child: Text(
-                      (user?.displayName.isNotEmpty ?? false)
-                          ? user!.displayName[0].toUpperCase()
-                          : 'V',
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
+                    radius: 24,
+                    backgroundColor: Colors.white,
+                    child: Text(initialsOf(user?.name ?? ''),
+                        style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w700)),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          user?.displayName ?? 'Vehicle Tracker',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          user != null
-                              ? '${user.org.name} · ${user.role}'
-                              : auth.serverUrl,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall,
-                        ),
+                        Text(user?.name ?? '',
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16),
+                            overflow: TextOverflow.ellipsis),
+                        Text(user?.email ?? '',
+                            style: const TextStyle(color: Colors.white70, fontSize: 12), overflow: TextOverflow.ellipsis),
                       ],
                     ),
                   ),
@@ -158,35 +67,76 @@ class AppDrawer extends StatelessWidget {
               ),
             ),
             Expanded(
-              child: ListView.builder(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                itemCount: kDrawerItems.length,
-                itemBuilder: (context, index) {
-                  final item = kDrawerItems[index];
-                  return ListTile(
-                    leading: Icon(item.icon),
-                    title: Text(item.title),
-                    dense: true,
-                    onTap: () {
-                      Navigator.of(context).pop();
-                      context.pushNamed(item.routeName);
-                    },
-                  );
-                },
+              child: ListView(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                children: [
+                  _Item(Icons.dashboard_outlined, 'Dashboard', () {
+                    Navigator.pop(context);
+                    onDashboard();
+                  }),
+                  const _Group('Fuel'),
+                  _Item(Icons.local_gas_station_outlined, 'Add Refueling', () => open(const AddRefuelingScreen())),
+                  _Item(Icons.list_alt_outlined, 'Refueling Log', () => open(const RefuelingLogScreen())),
+                  _Item(Icons.show_chart, 'Refueling Summary', () => open(const RefuelingSummaryScreen())),
+                  _Item(Icons.emoji_events_outlined, 'Top History', () => open(const TopHistoryScreen())),
+                  const _Group('Expenses'),
+                  _Item(Icons.add_card_outlined, 'Add Expense', () => open(const AddExpenseScreen())),
+                  _Item(Icons.receipt_long_outlined, 'Expense Log', () => open(const ExpenseLogScreen())),
+                  _Item(Icons.pie_chart_outline, 'Expense Summary', () => open(const ExpenseSummaryScreen())),
+                  _Item(Icons.calendar_month_outlined, 'Monthly Report', () => open(const MonthlyReportScreen())),
+                  const _Group('Sharing'),
+                  _Item(Icons.people_outline, 'Shared Vehicles', () => open(const SharedVehiclesScreen())),
+                  _Item(Icons.mail_outline, 'Pending Invitations', () => open(const PendingInvitationsScreen()),
+                      count: notifications.pendingInvites),
+                  const _Group('Account'),
+                  _Item(Icons.notifications_none, 'Notification', () => open(const NotificationsScreen()),
+                      count: notifications.unreadCount),
+                  _Item(Icons.workspace_premium_outlined, 'Subscription Status', () => open(const SubscriptionScreen())),
+                  const SizedBox(height: 12),
+                ],
               ),
-            ),
-            const Divider(height: 1),
-            ListTile(
-              leading: const Icon(Icons.logout),
-              title: const Text('Logout'),
-              onTap: () async {
-                Navigator.of(context).pop();
-                await auth.signOut();
-              },
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+class _Group extends StatelessWidget {
+  final String label;
+  const _Group(this.label);
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+        child: Text(label.toUpperCase(),
+            style: const TextStyle(fontSize: 11, letterSpacing: 0.8, fontWeight: FontWeight.w700, color: AppColors.textSecondary)),
+      );
+}
+
+class _Item extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final int count;
+  const _Item(this.icon, this.label, this.onTap, {this.count = 0});
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      dense: true,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(kRadius)),
+      leading: Icon(icon, color: AppColors.text),
+      title: Text(label, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
+      trailing: count > 0
+          ? Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(10)),
+              child: Text('$count', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+            )
+          : null,
+      onTap: onTap,
     );
   }
 }
