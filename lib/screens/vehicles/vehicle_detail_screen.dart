@@ -12,6 +12,7 @@ import '../../providers/refueling_provider.dart';
 import '../../providers/vehicle_provider.dart';
 import '../../widgets/common_widgets.dart';
 import '../expenses/add_expense_screen.dart';
+import '../map_screen.dart';
 import '../refueling/add_refueling_screen.dart';
 import '../sharing/share_vehicle_form_screen.dart';
 import '../tabs/dashboard_tab.dart' show AlertTile;
@@ -151,14 +152,26 @@ class _VehicleDetailScreenState extends State<VehicleDetailScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  onPressed: _igniting ? null : _simulateIgnition,
-                  icon: const Icon(Icons.power_settings_new),
-                  label: const Text('Simulate Ignition (Demo)'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.danger,
-                    side: const BorderSide(color: AppColors.danger),
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _igniting ? null : _simulateIgnition,
+                        icon: const Icon(Icons.power_settings_new),
+                        label: const Text('Simulate Ignition (Demo)'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.danger,
+                          side: const BorderSide(color: AppColors.danger),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    OutlinedButton.icon(
+                      onPressed: () => push(context, MapScreen(vehicleName: v.name)),
+                      icon: const Icon(Icons.map_outlined),
+                      label: const Text('Map'),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 12),
                 StatGrid(children: [

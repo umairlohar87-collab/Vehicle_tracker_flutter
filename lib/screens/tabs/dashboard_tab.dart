@@ -16,6 +16,7 @@ import '../../providers/reminder_provider.dart';
 import '../../providers/vehicle_provider.dart';
 import '../../widgets/common_widgets.dart';
 import '../expenses/add_expense_screen.dart';
+import '../map_screen.dart';
 import '../refueling/add_refueling_screen.dart';
 import '../reminders/reminder_form_screen.dart';
 import '../reports/monthly_report_screen.dart';
@@ -98,6 +99,7 @@ class DashboardTab extends StatelessWidget {
                   _QuickAction(Icons.add_card, 'Add Expense', () => push(context, const AddExpenseScreen())),
                   _QuickAction(Icons.add_alert, 'Add Reminder', () => push(context, const ReminderFormScreen())),
                   _QuickAction(Icons.calendar_month, 'Monthly Report', () => push(context, const MonthlyReportScreen())),
+                  _QuickAction(Icons.map_outlined, 'Vehicle Map', () => push(context, const MapScreen())),
                 ]),
                 const SizedBox(height: 12),
                 const SectionHeader('Recent alerts'),
