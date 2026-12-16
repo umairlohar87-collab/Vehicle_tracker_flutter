@@ -1,6 +1,8 @@
+import '_json.dart';
+
 class Vehicle {
-  final int? id;
-  final int userId;
+  final String? id;
+  final String userId;
   final String make;
   final String model;
   final int year;
@@ -14,6 +16,11 @@ class Vehicle {
   /// current user ('viewer' or 'editor'). Null for vehicles the user owns.
   final String? sharedRole;
 
+  /// Last GPS fix reported by the tracker (or the simulator), if any.
+  final double? lastLat;
+  final double? lastLng;
+  final DateTime? lastLocationAt;
+
   const Vehicle({
     this.id,
     required this.userId,
@@ -26,6 +33,9 @@ class Vehicle {
     this.theftAlertEnabled = false,
     required this.createdAt,
     this.sharedRole,
+    this.lastLat,
+    this.lastLng,
+    this.lastLocationAt,
   });
 
   String get name => '$make $model';
@@ -44,32 +54,38 @@ class Vehicle {
         theftAlertEnabled: theftAlertEnabled ?? this.theftAlertEnabled,
         createdAt: createdAt,
         sharedRole: sharedRole,
+        lastLat: lastLat,
+        lastLng: lastLng,
+        lastLocationAt: lastLocationAt,
       );
 
-  factory Vehicle.fromMap(Map<String, Object?> m) => Vehicle(
-        id: m['id'] as int,
-        userId: m['user_id'] as int,
-        make: m['make'] as String,
-        model: m['model'] as String,
-        year: m['year'] as int,
-        plate: m['plate'] as String,
-        fuelType: m['fuel_type'] as String,
-        odometer: (m['odometer'] as num).toDouble(),
-        theftAlertEnabled: (m['theft_alert_enabled'] as int) == 1,
-        createdAt: DateTime.fromMillisecondsSinceEpoch(m['created_at'] as int),
-        sharedRole: m['shared_role'] as String?,
-      );
+  factory Vehicle.fromJson(Map<String, dynamic> m) {
+    final loc = m['lastLocation'] as Map<String, dynamic>?;
+    return Vehicle(
+      id: m['id'] as String,
+      userId: (m['ownerId'] as String?) ?? '',
+      make: (m['make'] as String?) ?? '',
+      model: (m['model'] as String?) ?? '',
+      year: (m['year'] as num?)?.toInt() ?? 0,
+      plate: m['plate'] as String,
+      fuelType: (m['fuelType'] as String?) ?? 'Petrol',
+      odometer: toDouble(m['odometer']),
+      theftAlertEnabled: (m['theftAlertEnabled'] as bool?) ?? false,
+      createdAt: parseDate(m['createdAt']),
+      sharedRole: m['sharedRole'] as String?,
+      lastLat: toDoubleOrNull(loc?['lat']),
+      lastLng: toDoubleOrNull(loc?['lng']),
+      lastLocationAt: parseDateOrNull(loc?['at']),
+    );
+  }
 
-  Map<String, Object?> toMap() => {
-        if (id != null) 'id': id,
-        'user_id': userId,
+  /// Body for POST /api/vehicles and PATCH /api/vehicles/:id.
+  Map<String, Object?> toJson() => {
         'make': make,
         'model': model,
         'year': year,
         'plate': plate,
-        'fuel_type': fuelType,
+        'fuelType': fuelType,
         'odometer': odometer,
-        'theft_alert_enabled': theftAlertEnabled ? 1 : 0,
-        'created_at': createdAt.millisecondsSinceEpoch,
       };
 }

@@ -1,11 +1,12 @@
 import '../core/format.dart';
+import '_json.dart';
 
 enum ReminderStatus { overdue, upcoming, done }
 
 class Reminder {
-  final int? id;
-  final int vehicleId;
-  final int userId;
+  final String? id;
+  final String vehicleId;
+  final String userId;
   final String title;
   final String type;
   final DateTime? dueDate;
@@ -35,29 +36,23 @@ class Reminder {
     return ReminderStatus.upcoming;
   }
 
-  factory Reminder.fromMap(Map<String, Object?> m) => Reminder(
-        id: m['id'] as int,
-        vehicleId: m['vehicle_id'] as int,
-        userId: m['user_id'] as int,
+  factory Reminder.fromJson(Map<String, dynamic> m) => Reminder(
+        id: m['id'] as String,
+        vehicleId: m['vehicleId'] as String,
+        userId: (m['userId'] as String?) ?? '',
         title: m['title'] as String,
         type: m['type'] as String,
-        dueDate: m['due_date'] == null
-            ? null
-            : DateTime.fromMillisecondsSinceEpoch(m['due_date'] as int),
-        dueOdometer: (m['due_odometer'] as num?)?.toDouble(),
-        isDone: (m['is_done'] as int) == 1,
-        createdAt: DateTime.fromMillisecondsSinceEpoch(m['created_at'] as int),
+        dueDate: parseDateOrNull(m['dueDate']),
+        dueOdometer: toDoubleOrNull(m['dueOdometer']),
+        isDone: (m['isDone'] as bool?) ?? false,
+        createdAt: parseDate(m['createdAt']),
       );
 
-  Map<String, Object?> toMap() => {
-        if (id != null) 'id': id,
-        'vehicle_id': vehicleId,
-        'user_id': userId,
+  Map<String, Object?> toJson() => {
+        'vehicleId': vehicleId,
         'title': title,
         'type': type,
-        'due_date': dueDate?.millisecondsSinceEpoch,
-        'due_odometer': dueOdometer,
-        'is_done': isDone ? 1 : 0,
-        'created_at': createdAt.millisecondsSinceEpoch,
+        'dueDate': dueDate == null ? null : isoUtc(dueDate!),
+        'dueOdometer': dueOdometer,
       };
 }

@@ -1,6 +1,10 @@
+import '_json.dart';
+
 class VehicleAlert {
-  final int? id;
-  final int vehicleId;
+  final String? id;
+  final String vehicleId;
+
+  /// Backend AlertKind, e.g. IGNITION_ON, GEOFENCE_EXIT.
   final String type;
   final String message;
   final DateTime createdAt;
@@ -17,20 +21,13 @@ class VehicleAlert {
     this.vehicleName,
   });
 
-  factory VehicleAlert.fromMap(Map<String, Object?> m) => VehicleAlert(
-        id: m['id'] as int,
-        vehicleId: m['vehicle_id'] as int,
-        type: m['type'] as String,
+  /// From an item of GET /api/notifications.
+  factory VehicleAlert.fromJson(Map<String, dynamic> m) => VehicleAlert(
+        id: m['id'] as String,
+        vehicleId: (m['vehicleId'] as String?) ?? '',
+        type: m['kind'] as String,
         message: m['message'] as String,
-        createdAt: DateTime.fromMillisecondsSinceEpoch(m['created_at'] as int),
-        vehicleName: m['vehicle_name'] as String?,
+        createdAt: parseDate(m['createdAt']),
+        vehicleName: m['vehicleName'] as String?,
       );
-
-  Map<String, Object?> toMap() => {
-        if (id != null) 'id': id,
-        'vehicle_id': vehicleId,
-        'type': type,
-        'message': message,
-        'created_at': createdAt.millisecondsSinceEpoch,
-      };
 }

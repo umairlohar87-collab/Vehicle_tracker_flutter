@@ -1,6 +1,8 @@
+import '_json.dart';
+
 class Refueling {
-  final int? id;
-  final int vehicleId;
+  final String? id;
+  final String vehicleId;
   final DateTime date;
   final double liters;
   final double pricePerLiter;
@@ -42,24 +44,23 @@ class Refueling {
         distanceSincePrevious: d,
       );
 
-  factory Refueling.fromMap(Map<String, Object?> m) => Refueling(
-        id: m['id'] as int,
-        vehicleId: m['vehicle_id'] as int,
-        date: DateTime.fromMillisecondsSinceEpoch(m['date'] as int),
-        liters: (m['liters'] as num).toDouble(),
-        pricePerLiter: (m['price_per_liter'] as num).toDouble(),
-        totalCost: (m['total_cost'] as num).toDouble(),
-        odometer: (m['odometer'] as num).toDouble(),
+  factory Refueling.fromJson(Map<String, dynamic> m) => Refueling(
+        id: m['id'] as String,
+        vehicleId: m['vehicleId'] as String,
+        date: parseDate(m['date']),
+        liters: toDouble(m['liters']),
+        pricePerLiter: toDouble(m['pricePerLiter']),
+        totalCost: toDouble(m['totalCost']),
+        odometer: toDouble(m['odometer']),
         station: (m['station'] as String?) ?? '',
       );
 
-  Map<String, Object?> toMap() => {
-        if (id != null) 'id': id,
-        'vehicle_id': vehicleId,
-        'date': date.millisecondsSinceEpoch,
+  Map<String, Object?> toJson() => {
+        'vehicleId': vehicleId,
+        'date': isoUtc(date),
         'liters': liters,
-        'price_per_liter': pricePerLiter,
-        'total_cost': totalCost,
+        'pricePerLiter': pricePerLiter,
+        'totalCost': totalCost,
         'odometer': odometer,
         'station': station,
       };

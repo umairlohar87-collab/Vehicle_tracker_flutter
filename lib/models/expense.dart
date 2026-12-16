@@ -1,11 +1,15 @@
+import '_json.dart';
+
 class Expense {
-  final int? id;
-  final int vehicleId;
-  final int userId;
+  final String? id;
+  final String vehicleId;
+  final String userId;
   final DateTime date;
   final String category;
   final double amount;
   final String note;
+
+  /// Local path of the receipt photo on the device that recorded it.
   final String? receiptPath;
 
   const Expense({
@@ -19,25 +23,23 @@ class Expense {
     this.receiptPath,
   });
 
-  factory Expense.fromMap(Map<String, Object?> m) => Expense(
-        id: m['id'] as int,
-        vehicleId: m['vehicle_id'] as int,
-        userId: m['user_id'] as int,
-        date: DateTime.fromMillisecondsSinceEpoch(m['date'] as int),
+  factory Expense.fromJson(Map<String, dynamic> m) => Expense(
+        id: m['id'] as String,
+        vehicleId: m['vehicleId'] as String,
+        userId: (m['userId'] as String?) ?? '',
+        date: parseDate(m['date']),
         category: m['category'] as String,
-        amount: (m['amount'] as num).toDouble(),
+        amount: toDouble(m['amount']),
         note: (m['note'] as String?) ?? '',
-        receiptPath: m['receipt_path'] as String?,
+        receiptPath: m['receiptPath'] as String?,
       );
 
-  Map<String, Object?> toMap() => {
-        if (id != null) 'id': id,
-        'vehicle_id': vehicleId,
-        'user_id': userId,
-        'date': date.millisecondsSinceEpoch,
+  Map<String, Object?> toJson() => {
+        'vehicleId': vehicleId,
+        'date': isoUtc(date),
         'category': category,
         'amount': amount,
         'note': note,
-        'receipt_path': receiptPath,
+        'receiptPath': receiptPath,
       };
 }
