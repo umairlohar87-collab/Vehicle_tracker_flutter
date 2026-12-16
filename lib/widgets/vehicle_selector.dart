@@ -5,8 +5,8 @@ import '../providers/vehicle_provider.dart';
 
 /// Dropdown of the user's vehicles. With [allowAll], null means "All vehicles".
 class VehicleSelector extends StatelessWidget {
-  final int? value;
-  final ValueChanged<int?> onChanged;
+  final String? value;
+  final ValueChanged<String?> onChanged;
   final bool allowAll;
   final bool editableOnly;
   final String label;
@@ -24,16 +24,16 @@ class VehicleSelector extends StatelessWidget {
   Widget build(BuildContext context) {
     final vehicles = context.watch<VehicleProvider>().vehicles.where((v) => !editableOnly || v.canEdit).toList();
     final valid = vehicles.any((v) => v.id == value) ? value : null;
-    return DropdownButtonFormField<int?>(
+    return DropdownButtonFormField<String?>(
       initialValue: valid,
       key: ValueKey('vehicle-selector-$valid-${vehicles.length}'),
       isExpanded: true,
       decoration: InputDecoration(labelText: label, prefixIcon: const Icon(Icons.directions_car_outlined)),
       validator: allowAll ? null : (v) => v == null ? 'Select a vehicle' : null,
       items: [
-        if (allowAll) const DropdownMenuItem<int?>(value: null, child: Text('All vehicles')),
+        if (allowAll) const DropdownMenuItem<String?>(value: null, child: Text('All vehicles')),
         for (final v in vehicles)
-          DropdownMenuItem<int?>(value: v.id, child: Text('${v.name} · ${v.plate}', overflow: TextOverflow.ellipsis)),
+          DropdownMenuItem<String?>(value: v.id, child: Text('${v.name} · ${v.plate}', overflow: TextOverflow.ellipsis)),
       ],
       onChanged: onChanged,
     );

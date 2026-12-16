@@ -153,6 +153,9 @@ Color alertColor(String type) => switch (type) {
       'THEFT_ALERT' => AppColors.danger,
       'OVERSPEED' => AppColors.danger,
       'LOW_FUEL' => AppColors.warning,
+      'UNAUTHORIZED_START_ATTEMPT' || 'SPEEDING' || 'SOS' || 'POWER_CUT' => AppColors.danger,
+      'GEOFENCE_EXIT' => AppColors.danger,
+      'GEOFENCE_ENTER' || 'IMMOBILIZER_DISENGAGED' => AppColors.success,
       _ => AppColors.warning,
     };
 

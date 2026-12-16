@@ -7,6 +7,7 @@ import '../../models/vehicle.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/refresh.dart';
 import '../../providers/vehicle_provider.dart';
+import '../../services/api_client.dart';
 import '../../widgets/common_widgets.dart';
 
 /// Add (vehicle == null) or edit a vehicle.
@@ -58,9 +59,9 @@ class _VehicleFormScreenState extends State<VehicleFormScreen> {
     );
     try {
       if (_editing) {
-        await vp.update(v, user);
+        await vp.update(v);
       } else {
-        await vp.add(v, user);
+        await vp.add(v);
       }
       if (!mounted) return;
       await refreshAll(context);
@@ -70,7 +71,7 @@ class _VehicleFormScreenState extends State<VehicleFormScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
-      showSnack(context, 'Could not save vehicle: $e', error: true);
+      showSnack(context, 'Could not save vehicle: ${apiErrorMessage(e)}', error: true);
     }
   }
 

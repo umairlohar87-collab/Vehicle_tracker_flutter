@@ -31,14 +31,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
     setState(() => _busy = true);
-    final err = await context.read<AuthProvider>().updateProfile(name: _name.text, email: _email.text, phone: _phone.text);
+    final err = await context.read<AuthProvider>().updateProfile(name: _name.text, email: _email.text);
     if (!mounted) return;
     if (err != null) {
       setState(() => _busy = false);
       showSnack(context, err, error: true);
       return;
     }
-    await refreshAll(context); // email change affects shared vehicles
+    await refreshAll(context);
     if (!mounted) return;
     showSnack(context, 'Profile updated');
     Navigator.pop(context);
@@ -68,14 +68,19 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                     TextFormField(
                       controller: _email,
                       keyboardType: TextInputType.emailAddress,
-                      decoration: const InputDecoration(labelText: 'Email', prefixIcon: Icon(Icons.mail_outline)),
-                      validator: (v) => AuthProvider.isValidEmail(v ?? '') ? null : 'Enter a valid email',
+                      decoration: const InputDecoration(labelText: 'Email (optional)', prefixIcon: Icon(Icons.mail_outline)),
+                      validator: (v) =>
+                          (v ?? '').trim().isEmpty || AuthProvider.isValidEmail(v!) ? null : 'Enter a valid email',
                     ),
                     const SizedBox(height: 14),
                     TextFormField(
                       controller: _phone,
-                      keyboardType: TextInputType.phone,
-                      decoration: const InputDecoration(labelText: 'Phone', prefixIcon: Icon(Icons.phone_outlined)),
+                      readOnly: true,
+                      enabled: false,
+                      decoration: const InputDecoration(
+                        labelText: 'Phone (login — cannot be changed)',
+                        prefixIcon: Icon(Icons.phone_outlined),
+                      ),
                     ),
                     const SizedBox(height: 22),
                     FilledButton(onPressed: _busy ? null : _save, child: const Text('Save changes')),

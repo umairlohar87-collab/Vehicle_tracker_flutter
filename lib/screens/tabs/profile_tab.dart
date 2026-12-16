@@ -19,7 +19,7 @@ class ProfileTab extends StatelessWidget {
     final ok = await confirmDialog(
       context,
       title: 'Log out?',
-      message: 'You will need to log in again. Your data stays on this device.',
+      message: 'You will need to log in again with your phone number.',
       confirmLabel: 'Log out',
     );
     if (!ok || !context.mounted) return;
@@ -53,7 +53,7 @@ class ProfileTab extends StatelessWidget {
                     const SizedBox(height: 12),
                     Text(user.name, style: Theme.of(context).textTheme.titleLarge),
                     const SizedBox(height: 12),
-                    _Detail(Icons.mail_outline, user.email),
+                    if (user.email.isNotEmpty) _Detail(Icons.mail_outline, user.email),
                     _Detail(Icons.phone_outlined, user.phone.isEmpty ? 'No phone number' : user.phone),
                     _Detail(Icons.calendar_today_outlined, 'Member since ${dateLabel(user.createdAt)}'),
                   ],
