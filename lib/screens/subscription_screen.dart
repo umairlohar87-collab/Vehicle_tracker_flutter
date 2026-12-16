@@ -1,10 +1,8 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
 
 import '../core/format.dart';
 import '../core/theme.dart';
 import '../models/subscription.dart';
-import '../providers/auth_provider.dart';
 import '../repositories/subscription_repo.dart';
 import '../widgets/common_widgets.dart';
 
@@ -16,8 +14,7 @@ class SubscriptionScreen extends StatefulWidget {
 }
 
 class _SubscriptionScreenState extends State<SubscriptionScreen> {
-  late final Future<Subscription> _future =
-      SubscriptionRepo().forUser(context.read<AuthProvider>().user!.id);
+  late final Future<Subscription> _future = SubscriptionRepo().mine();
 
   void _showUpgrade() {
     showModalBottomSheet(

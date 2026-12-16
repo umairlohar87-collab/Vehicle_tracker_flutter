@@ -1,14 +1,13 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
 
 import '../../core/constants.dart';
 import '../../core/format.dart';
 import '../../core/nav.dart';
 import '../../core/theme.dart';
 import '../../models/shared_vehicle.dart';
-import '../../providers/auth_provider.dart';
 import '../../providers/refresh.dart';
 import '../../repositories/shared_vehicle_repo.dart';
+import '../../services/api_client.dart';
 import '../../widgets/common_widgets.dart';
 import 'share_vehicle_form_screen.dart';
 
@@ -32,25 +31,35 @@ class _SharedVehiclesScreenState extends State<SharedVehiclesScreen> {
   }
 
   Future<void> _load() async {
-    final user = context.read<AuthProvider>().user!;
-    final results = await Future.wait([_repo.listOwnedBy(user.id), _repo.listSharedWith(user.email)]);
-    if (!mounted) return;
-    setState(() {
-      _byMe = results[0];
-      _withMe = results[1];
-      _loading = false;
-    });
+    try {
+      final shares = await _repo.load();
+      if (!mounted) return;
+      setState(() {
+        _byMe = shares.byMe;
+        _withMe = shares.withMe;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      showSnack(context, apiErrorMessage(e), error: true);
+    }
   }
 
   Future<void> _revoke(SharedVehicle s) async {
     final ok = await confirmDialog(
       context,
       title: 'Remove access?',
-      message: '${s.sharedWithEmail} will no longer see ${s.vehicleName}.',
+      message: '${s.sharedWithPhone} will no longer see ${s.vehicleName}.',
       confirmLabel: 'Remove',
     );
     if (!ok) return;
-    await _repo.delete(s.id!);
+    try {
+      await _repo.delete(s.id!);
+    } catch (e) {
+      if (mounted) showSnack(context, apiErrorMessage(e), error: true);
+      return;
+    }
     await _load();
     if (mounted) showSnack(context, 'Access removed');
   }
@@ -63,7 +72,12 @@ class _SharedVehiclesScreenState extends State<SharedVehiclesScreen> {
       confirmLabel: 'Leave',
     );
     if (!ok) return;
-    await _repo.delete(s.id!);
+    try {
+      await _repo.delete(s.id!);
+    } catch (e) {
+      if (mounted) showSnack(context, apiErrorMessage(e), error: true);
+      return;
+    }
     if (!mounted) return;
     await refreshAll(context);
     await _load();
@@ -117,7 +131,7 @@ class _SharedVehiclesScreenState extends State<SharedVehiclesScreen> {
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
                                         Text('${s.vehicleName} · ${s.plate}', style: const TextStyle(fontWeight: FontWeight.w600)),
-                                        Text(s.sharedWithEmail, style: const TextStyle(fontSize: 13)),
+                                        Text(s.sharedWithPhone, style: const TextStyle(fontSize: 13)),
                                         const SizedBox(height: 4),
                                         Wrap(spacing: 6, children: [
                                           Badge2(capitalize(s.role)),

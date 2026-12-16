@@ -1,13 +1,12 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
 
 import '../../core/constants.dart';
 import '../../core/format.dart';
 import '../../core/theme.dart';
 import '../../models/shared_vehicle.dart';
-import '../../providers/auth_provider.dart';
 import '../../providers/refresh.dart';
 import '../../repositories/shared_vehicle_repo.dart';
+import '../../services/api_client.dart';
 import '../../widgets/common_widgets.dart';
 
 class PendingInvitationsScreen extends StatefulWidget {
@@ -28,13 +27,23 @@ class _PendingInvitationsScreenState extends State<PendingInvitationsScreen> {
   }
 
   Future<void> _load() async {
-    final email = context.read<AuthProvider>().user!.email;
-    final items = await _repo.pendingFor(email);
-    if (mounted) setState(() => _items = items);
+    try {
+      final items = await _repo.pending();
+      if (mounted) setState(() => _items = items);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _items = const []);
+      showSnack(context, apiErrorMessage(e), error: true);
+    }
   }
 
   Future<void> _respond(SharedVehicle s, bool accept) async {
-    await _repo.setStatus(s.id!, accept ? 'accepted' : 'rejected');
+    try {
+      await _repo.respond(s.id!, accept: accept);
+    } catch (e) {
+      if (mounted) showSnack(context, apiErrorMessage(e), error: true);
+      return;
+    }
     if (!mounted) return;
     await refreshAll(context); // accepted vehicles appear in the Vehicle tab
     await _load();
@@ -57,7 +66,7 @@ class _PendingInvitationsScreenState extends State<PendingInvitationsScreen> {
                       EmptyState(
                         icon: Icons.mail_outline,
                         title: 'No pending invitations',
-                        message: 'When someone shares a vehicle with your email, it shows up here.',
+                        message: 'When someone shares a vehicle with your phone number, it shows up here.',
                       ),
                     ])
                   : ListView.separated(

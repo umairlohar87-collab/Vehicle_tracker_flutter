@@ -1,18 +1,18 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import 'package:flutter/services.dart';
+
 import '../../core/constants.dart';
-import '../../models/app_notification.dart';
-import '../../models/shared_vehicle.dart';
+import '../../core/phone.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/vehicle_provider.dart';
-import '../../repositories/notification_repo.dart';
 import '../../repositories/shared_vehicle_repo.dart';
-import '../../repositories/user_repo.dart';
+import '../../services/api_client.dart';
 import '../../widgets/common_widgets.dart';
 
 class ShareVehicleFormScreen extends StatefulWidget {
-  final int? vehicleId;
+  final String? vehicleId;
   const ShareVehicleFormScreen({super.key, this.vehicleId});
 
   @override
@@ -21,9 +21,9 @@ class ShareVehicleFormScreen extends StatefulWidget {
 
 class _ShareVehicleFormScreenState extends State<ShareVehicleFormScreen> {
   final _form = GlobalKey<FormState>();
-  final _email = TextEditingController();
+  final _phone = TextEditingController();
   String _role = kShareRoles.first;
-  int? _vehicleId;
+  String? _vehicleId;
   bool _busy = false;
 
   @override
@@ -35,50 +35,33 @@ class _ShareVehicleFormScreenState extends State<ShareVehicleFormScreen> {
 
   @override
   void dispose() {
-    _email.dispose();
+    _phone.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
-    final user = context.read<AuthProvider>().user!;
     final vehicle = context.read<VehicleProvider>().find(_vehicleId)!;
-    final email = _email.text.trim().toLowerCase();
-    final repo = SharedVehicleRepo();
+    final phone = normalizePkPhone(_phone.text)!;
     setState(() => _busy = true);
-    if (await repo.existsActive(vehicle.id!, email)) {
+    try {
+      // The backend notifies the recipient by push if they have the app.
+      await SharedVehicleRepo().invite(vehicleId: vehicle.id!, phone: phone, role: _role);
+    } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
-      showSnack(context, 'This vehicle is already shared with $email', error: true);
+      showSnack(context, apiErrorMessage(e), error: true);
       return;
     }
-    await repo.insert(SharedVehicle(
-      vehicleId: vehicle.id!,
-      ownerId: user.id,
-      sharedWithEmail: email,
-      role: _role,
-      status: 'pending',
-      createdAt: DateTime.now(),
-    ));
-    // If the recipient has an account on this device, notify them in-app.
-    final recipient = await UserRepo().findByEmail(email);
-    if (recipient != null) {
-      await NotificationRepo().insert(AppNotification(
-        userId: recipient.id,
-        title: 'Vehicle shared with you',
-        body: '${user.name} invited you to ${vehicle.name} (${vehicle.plate}) as $_role.',
-        createdAt: DateTime.now(),
-      ));
-    }
     if (!mounted) return;
-    showSnack(context, 'Invitation sent to $email');
+    showSnack(context, 'Invitation sent to $phone');
     Navigator.pop(context, true);
   }
 
   @override
   Widget build(BuildContext context) {
     final owned = context.watch<VehicleProvider>().owned;
-    final myEmail = context.read<AuthProvider>().user?.email.toLowerCase();
+    final myPhone = context.read<AuthProvider>().user?.phone;
     return Scaffold(
       appBar: AppBar(title: const Text('Share vehicle')),
       body: Form(
@@ -91,7 +74,7 @@ class _ShareVehicleFormScreenState extends State<ShareVehicleFormScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    DropdownButtonFormField<int>(
+                    DropdownButtonFormField<String>(
                       initialValue: owned.any((v) => v.id == _vehicleId) ? _vehicleId : null,
                       isExpanded: true,
                       decoration: const InputDecoration(labelText: 'Vehicle', prefixIcon: Icon(Icons.directions_car_outlined)),
@@ -103,12 +86,19 @@ class _ShareVehicleFormScreenState extends State<ShareVehicleFormScreen> {
                     ),
                     const SizedBox(height: 14),
                     TextFormField(
-                      controller: _email,
-                      keyboardType: TextInputType.emailAddress,
-                      decoration: const InputDecoration(labelText: 'Share with (email)', prefixIcon: Icon(Icons.mail_outline)),
+                      controller: _phone,
+                      keyboardType: TextInputType.phone,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(10)],
+                      decoration: const InputDecoration(
+                        labelText: 'Share with (phone)',
+                        hintText: '3001234567',
+                        prefixIcon: Icon(Icons.phone_outlined),
+                        prefixText: '+92 ',
+                      ),
                       validator: (v) {
-                        if (!AuthProvider.isValidEmail(v ?? '')) return 'Enter a valid email';
-                        if (v!.trim().toLowerCase() == myEmail) return 'You can’t share with yourself';
+                        final phone = normalizePkPhone(v ?? '');
+                        if (phone == null) return 'Enter 10 digits, e.g. 3001234567';
+                        if (phone == myPhone) return 'You can’t share with yourself';
                         return null;
                       },
                     ),
