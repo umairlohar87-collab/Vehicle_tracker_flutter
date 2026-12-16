@@ -6,9 +6,11 @@ import '../core/nav.dart';
 import '../core/theme.dart';
 import '../providers/auth_provider.dart';
 import '../providers/notification_provider.dart';
+import '../screens/admin/admin_users_screen.dart';
 import '../screens/expenses/add_expense_screen.dart';
 import '../screens/expenses/expense_log_screen.dart';
 import '../screens/expenses/expense_summary_screen.dart';
+import '../screens/geofence/geofence_list_screen.dart';
 import '../screens/notifications_screen.dart';
 import '../screens/refueling/add_refueling_screen.dart';
 import '../screens/refueling/refueling_log_screen.dart';
@@ -58,7 +60,7 @@ class AppDrawer extends StatelessWidget {
                         Text(user?.name ?? '',
                             style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16),
                             overflow: TextOverflow.ellipsis),
-                        Text(user?.email ?? '',
+                        Text(user?.phone ?? '',
                             style: const TextStyle(color: Colors.white70, fontSize: 12), overflow: TextOverflow.ellipsis),
                       ],
                     ),
@@ -84,6 +86,8 @@ class AppDrawer extends StatelessWidget {
                   _Item(Icons.receipt_long_outlined, 'Expense Log', () => open(const ExpenseLogScreen())),
                   _Item(Icons.pie_chart_outline, 'Expense Summary', () => open(const ExpenseSummaryScreen())),
                   _Item(Icons.calendar_month_outlined, 'Monthly Report', () => open(const MonthlyReportScreen())),
+                  const _Group('Tracking'),
+                  _Item(Icons.radar, 'Geofence', () => open(const GeofenceListScreen())),
                   const _Group('Sharing'),
                   _Item(Icons.people_outline, 'Shared Vehicles', () => open(const SharedVehiclesScreen())),
                   _Item(Icons.mail_outline, 'Pending Invitations', () => open(const PendingInvitationsScreen()),
@@ -92,6 +96,10 @@ class AppDrawer extends StatelessWidget {
                   _Item(Icons.notifications_none, 'Notification', () => open(const NotificationsScreen()),
                       count: notifications.unreadCount),
                   _Item(Icons.workspace_premium_outlined, 'Subscription Status', () => open(const SubscriptionScreen())),
+                  if (user?.isAdmin ?? false) ...[
+                    const _Group('Admin'),
+                    _Item(Icons.how_to_reg_outlined, 'User Approvals', () => open(const AdminUsersScreen())),
+                  ],
                   const SizedBox(height: 12),
                 ],
               ),
