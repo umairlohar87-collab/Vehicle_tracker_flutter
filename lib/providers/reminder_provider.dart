@@ -10,22 +10,19 @@ class ReminderProvider extends ChangeNotifier {
   final _repo = ReminderRepo();
 
   List<Reminder> items = [];
-  List<int> _ids = [];
-  Map<int, Vehicle> _vehicles = {};
+  Map<String, Vehicle> _vehicles = {};
 
-  Future<void> load(List<int> vehicleIds, Map<int, Vehicle> vehicles) async {
-    _ids = vehicleIds;
+  Future<void> load(Map<String, Vehicle> vehicles) async {
     _vehicles = vehicles;
-    items = await _repo.listForVehicles(vehicleIds);
+    items = await _repo.list();
     notifyListeners();
     await _rescheduleAll();
   }
 
-  Future<void> reload() => load(_ids, _vehicles);
+  Future<void> reload() => load(_vehicles);
 
   void clear() {
     items = [];
-    _ids = [];
     notifyListeners();
   }
 
@@ -52,6 +49,7 @@ class ReminderProvider extends ChangeNotifier {
     await reload();
   }
 
+  /// Local notification scheduling stays on the device.
   Future<void> _schedule(Reminder r, {bool isNew = false}) async {
     if (r.id == null || r.isDone || r.dueDate == null) return;
     final v = _vehicles[r.vehicleId];
@@ -64,8 +62,8 @@ class ReminderProvider extends ChangeNotifier {
     );
   }
 
-  /// Keeps OS-scheduled notifications in sync with the DB (idempotent: the
-  /// notification id is derived from the reminder id).
+  /// Keeps OS-scheduled notifications in sync with the server (idempotent:
+  /// the notification id is derived from the reminder id).
   Future<void> _rescheduleAll() async {
     for (final r in items) {
       try {

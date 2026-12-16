@@ -17,7 +17,7 @@ class RefuelingSummaryScreen extends StatefulWidget {
 }
 
 class _RefuelingSummaryScreenState extends State<RefuelingSummaryScreen> {
-  int? _vehicleId;
+  String? _vehicleId;
 
   @override
   Widget build(BuildContext context) {

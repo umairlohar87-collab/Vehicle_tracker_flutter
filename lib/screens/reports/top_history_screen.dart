@@ -22,7 +22,7 @@ class TopHistoryScreen extends StatelessWidget {
     final topExp = ReportRepo.topExpenses(expenses);
     final topFills = ReportRepo.topFills(refuelings);
     final topTrips = ReportRepo.topTrips(refuelings);
-    String vName(int id) => vehicles.find(id)?.name ?? '';
+    String vName(String id) => vehicles.find(id)?.name ?? '';
 
     return DefaultTabController(
       length: 3,

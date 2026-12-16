@@ -13,11 +13,12 @@ import '../../models/expense.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/expense_provider.dart';
 import '../../providers/vehicle_provider.dart';
+import '../../services/api_client.dart';
 import '../../widgets/common_widgets.dart';
 import '../../widgets/vehicle_selector.dart';
 
 class AddExpenseScreen extends StatefulWidget {
-  final int? vehicleId;
+  final String? vehicleId;
   const AddExpenseScreen({super.key, this.vehicleId});
 
   @override
@@ -30,7 +31,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   final _note = TextEditingController();
   DateTime _date = DateTime.now();
   String _category = 'service';
-  int? _vehicleId;
+  String? _vehicleId;
   String? _receiptPath;
   bool _busy = false;
 
@@ -92,18 +93,24 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     setState(() => _busy = true);
     final user = context.read<AuthProvider>().user!;
     final now = DateTime.now();
-    await context.read<ExpenseProvider>().add(Expense(
-          vehicleId: _vehicleId!,
-          userId: user.id,
-          date: DateTime(_date.year, _date.month, _date.day, now.hour, now.minute),
-          category: _category,
-          amount: double.parse(_amount.text.trim()),
-          note: _note.text.trim(),
-          receiptPath: _receiptPath,
-        ));
-    if (!mounted) return;
-    showSnack(context, 'Expense saved');
-    Navigator.pop(context);
+    try {
+      await context.read<ExpenseProvider>().add(Expense(
+            vehicleId: _vehicleId!,
+            userId: user.id,
+            date: DateTime(_date.year, _date.month, _date.day, now.hour, now.minute),
+            category: _category,
+            amount: double.parse(_amount.text.trim()),
+            note: _note.text.trim(),
+            receiptPath: _receiptPath,
+          ));
+      if (!mounted) return;
+      showSnack(context, 'Expense saved');
+      Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      showSnack(context, apiErrorMessage(e), error: true);
+    }
   }
 
   @override

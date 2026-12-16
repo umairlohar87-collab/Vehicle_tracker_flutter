@@ -20,7 +20,7 @@ class RefuelingLogScreen extends StatefulWidget {
 }
 
 class _RefuelingLogScreenState extends State<RefuelingLogScreen> {
-  int? _vehicleId;
+  String? _vehicleId;
 
   @override
   Widget build(BuildContext context) {

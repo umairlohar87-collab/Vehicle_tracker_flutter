@@ -20,7 +20,7 @@ class AnalysisTab extends StatefulWidget {
 }
 
 class _AnalysisTabState extends State<AnalysisTab> {
-  int? _vehicleId;
+  String? _vehicleId;
 
   @override
   Widget build(BuildContext context) {

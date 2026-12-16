@@ -18,7 +18,7 @@ class ExpenseSummaryScreen extends StatefulWidget {
 }
 
 class _ExpenseSummaryScreenState extends State<ExpenseSummaryScreen> {
-  int? _vehicleId;
+  String? _vehicleId;
 
   @override
   Widget build(BuildContext context) {

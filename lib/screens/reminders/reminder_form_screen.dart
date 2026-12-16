@@ -7,13 +7,14 @@ import '../../models/reminder.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/reminder_provider.dart';
 import '../../providers/vehicle_provider.dart';
+import '../../services/api_client.dart';
 import '../../widgets/common_widgets.dart';
 import '../../widgets/vehicle_selector.dart';
 
 enum _DueBy { date, odometer }
 
 class ReminderFormScreen extends StatefulWidget {
-  final int? vehicleId;
+  final String? vehicleId;
   const ReminderFormScreen({super.key, this.vehicleId});
 
   @override
@@ -27,7 +28,7 @@ class _ReminderFormScreenState extends State<ReminderFormScreen> {
   String _type = kReminderTypes.first;
   _DueBy _dueBy = _DueBy.date;
   DateTime? _date;
-  int? _vehicleId;
+  String? _vehicleId;
   bool _busy = false;
 
   @override
@@ -48,18 +49,24 @@ class _ReminderFormScreenState extends State<ReminderFormScreen> {
     if (!_form.currentState!.validate()) return;
     setState(() => _busy = true);
     final user = context.read<AuthProvider>().user!;
-    await context.read<ReminderProvider>().add(Reminder(
-          vehicleId: _vehicleId!,
-          userId: user.id,
-          title: _title.text.trim(),
-          type: _type,
-          dueDate: _dueBy == _DueBy.date ? _date : null,
-          dueOdometer: _dueBy == _DueBy.odometer ? double.parse(_odometer.text.trim()) : null,
-          createdAt: DateTime.now(),
-        ));
-    if (!mounted) return;
-    showSnack(context, _dueBy == _DueBy.date ? 'Reminder saved — you’ll be notified a day before' : 'Reminder saved');
-    Navigator.pop(context);
+    try {
+      await context.read<ReminderProvider>().add(Reminder(
+            vehicleId: _vehicleId!,
+            userId: user.id,
+            title: _title.text.trim(),
+            type: _type,
+            dueDate: _dueBy == _DueBy.date ? _date : null,
+            dueOdometer: _dueBy == _DueBy.odometer ? double.parse(_odometer.text.trim()) : null,
+            createdAt: DateTime.now(),
+          ));
+      if (!mounted) return;
+      showSnack(context, _dueBy == _DueBy.date ? 'Reminder saved — you’ll be notified a day before' : 'Reminder saved');
+      Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      showSnack(context, apiErrorMessage(e), error: true);
+    }
   }
 
   @override

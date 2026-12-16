@@ -27,7 +27,7 @@ class MonthlyReportScreen extends StatefulWidget {
 
 class _MonthlyReportScreenState extends State<MonthlyReportScreen> {
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
-  int? _vehicleId;
+  String? _vehicleId;
   bool _sharing = false;
 
   void _shift(int delta) {

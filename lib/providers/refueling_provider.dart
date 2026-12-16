@@ -7,19 +7,16 @@ class RefuelingProvider extends ChangeNotifier {
   final _repo = RefuelingRepo();
 
   List<Refueling> items = [];
-  List<int> _ids = [];
 
-  Future<void> load(List<int> vehicleIds) async {
-    _ids = vehicleIds;
-    items = await _repo.listForVehicles(vehicleIds);
+  Future<void> load() async {
+    items = await _repo.list();
     notifyListeners();
   }
 
-  Future<void> reload() => load(_ids);
+  Future<void> reload() => load();
 
   void clear() {
     items = [];
-    _ids = [];
     notifyListeners();
   }
 
@@ -29,13 +26,13 @@ class RefuelingProvider extends ChangeNotifier {
     await reload();
   }
 
-  Future<void> delete(int id) async {
+  Future<void> delete(String id) async {
     await _repo.delete(id);
     await reload();
   }
 
   /// Latest odometer reading recorded for a vehicle, if any.
-  double? lastOdometer(int vehicleId) {
+  double? lastOdometer(String vehicleId) {
     final list = items.where((r) => r.vehicleId == vehicleId);
     if (list.isEmpty) return null;
     return list.map((r) => r.odometer).reduce((a, b) => a > b ? a : b);

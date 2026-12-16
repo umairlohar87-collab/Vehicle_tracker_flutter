@@ -7,11 +7,12 @@ import '../../models/refueling.dart';
 import '../../providers/refresh.dart';
 import '../../providers/refueling_provider.dart';
 import '../../providers/vehicle_provider.dart';
+import '../../services/api_client.dart';
 import '../../widgets/common_widgets.dart';
 import '../../widgets/vehicle_selector.dart';
 
 class AddRefuelingScreen extends StatefulWidget {
-  final int? vehicleId;
+  final String? vehicleId;
   const AddRefuelingScreen({super.key, this.vehicleId});
 
   @override
@@ -25,7 +26,7 @@ class _AddRefuelingScreenState extends State<AddRefuelingScreen> {
   final _odometer = TextEditingController();
   final _station = TextEditingController();
   DateTime _date = DateTime.now();
-  int? _vehicleId;
+  String? _vehicleId;
   bool _busy = false;
 
   @override
@@ -66,12 +67,18 @@ class _AddRefuelingScreenState extends State<AddRefuelingScreen> {
       odometer: double.parse(_odometer.text.trim()),
       station: _station.text.trim(),
     );
-    await context.read<RefuelingProvider>().add(r);
-    if (!mounted) return;
-    await refreshAll(context); // vehicle odometer may have increased
-    if (!mounted) return;
-    showSnack(context, 'Refueling saved');
-    Navigator.pop(context);
+    try {
+      await context.read<RefuelingProvider>().add(r);
+      if (!mounted) return;
+      await refreshAll(context); // vehicle odometer may have increased
+      if (!mounted) return;
+      showSnack(context, 'Refueling saved');
+      Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      showSnack(context, apiErrorMessage(e), error: true);
+    }
   }
 
   @override

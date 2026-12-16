@@ -7,19 +7,16 @@ class ExpenseProvider extends ChangeNotifier {
   final _repo = ExpenseRepo();
 
   List<Expense> items = [];
-  List<int> _ids = [];
 
-  Future<void> load(List<int> vehicleIds) async {
-    _ids = vehicleIds;
-    items = await _repo.listForVehicles(vehicleIds);
+  Future<void> load() async {
+    items = await _repo.list();
     notifyListeners();
   }
 
-  Future<void> reload() => load(_ids);
+  Future<void> reload() => load();
 
   void clear() {
     items = [];
-    _ids = [];
     notifyListeners();
   }
 
@@ -28,7 +25,7 @@ class ExpenseProvider extends ChangeNotifier {
     await reload();
   }
 
-  Future<void> delete(int id) async {
+  Future<void> delete(String id) async {
     await _repo.delete(id);
     await reload();
   }

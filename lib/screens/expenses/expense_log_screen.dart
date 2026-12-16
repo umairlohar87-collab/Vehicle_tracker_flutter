@@ -24,7 +24,7 @@ class ExpenseLogScreen extends StatefulWidget {
 }
 
 class _ExpenseLogScreenState extends State<ExpenseLogScreen> {
-  int? _vehicleId;
+  String? _vehicleId;
   String? _category;
 
   @override
