@@ -2,7 +2,6 @@
 // no login, no home shell, and the system back gesture cannot leave it.
 //
 //   flutter test test/service_unavailable_gate_test.dart --dart-define=API_BASE_URL=http://127.0.0.1:18080
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:vehicle_tracker_flutter/app.dart';
