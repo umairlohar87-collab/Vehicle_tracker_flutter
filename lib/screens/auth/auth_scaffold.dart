@@ -1,8 +1,10 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/phone.dart';
 import '../../core/theme.dart';
 
-/// Shared layout for login / signup / OTP.
+/// Shared layout for login / signup.
 class AuthScaffold extends StatelessWidget {
   final String title;
   final String subtitle;
@@ -89,6 +91,38 @@ class _PasswordFieldState extends State<PasswordField> {
           onPressed: () => setState(() => _obscure = !_obscure),
         ),
       ),
+    );
+  }
+}
+
+/// Pakistani mobile number: fixed "+92" prefix, 10 digits typed by the user.
+class PhoneField extends StatelessWidget {
+  final TextEditingController controller;
+  final String label;
+  final TextInputAction action;
+
+  const PhoneField({
+    super.key,
+    required this.controller,
+    this.label = 'Phone number',
+    this.action = TextInputAction.next,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return TextFormField(
+      controller: controller,
+      keyboardType: TextInputType.phone,
+      textInputAction: action,
+      autofillHints: const [AutofillHints.telephoneNumberNational],
+      inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(10)],
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: '3001234567',
+        prefixIcon: const Icon(Icons.phone_outlined),
+        prefixText: '+92 ',
+      ),
+      validator: validatePkPhoneDigits,
     );
   }
 }

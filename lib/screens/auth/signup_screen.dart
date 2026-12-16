@@ -15,7 +15,6 @@ class SignupScreen extends StatefulWidget {
 class _SignupScreenState extends State<SignupScreen> {
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
-  final _email = TextEditingController();
   final _phone = TextEditingController();
   final _password = TextEditingController();
   final _confirm = TextEditingController();
@@ -24,7 +23,7 @@ class _SignupScreenState extends State<SignupScreen> {
 
   @override
   void dispose() {
-    for (final c in [_name, _email, _phone, _password, _confirm]) {
+    for (final c in [_name, _phone, _password, _confirm]) {
       c.dispose();
     }
     super.dispose();
@@ -39,13 +38,12 @@ class _SignupScreenState extends State<SignupScreen> {
     final nav = Navigator.of(context);
     final err = await context.read<AuthProvider>().signup(
           name: _name.text,
-          email: _email.text,
           phone: _phone.text,
           password: _password.text,
         );
     if (!mounted) return;
     if (err == null) {
-      nav.popUntil((r) => r.isFirst); // root now shows the OTP screen
+      nav.popUntil((r) => r.isFirst); // root now shows the pending-approval screen
     } else {
       setState(() {
         _busy = false;
@@ -58,7 +56,7 @@ class _SignupScreenState extends State<SignupScreen> {
   Widget build(BuildContext context) {
     return AuthScaffold(
       title: 'Create account',
-      subtitle: 'Your data stays on this device',
+      subtitle: 'An admin approves new accounts',
       showBack: true,
       child: Form(
         key: _form,
@@ -73,20 +71,7 @@ class _SignupScreenState extends State<SignupScreen> {
               validator: (v) => (v ?? '').trim().length < 2 ? 'Enter your name' : null,
             ),
             const SizedBox(height: 14),
-            TextFormField(
-              controller: _email,
-              keyboardType: TextInputType.emailAddress,
-              textInputAction: TextInputAction.next,
-              decoration: const InputDecoration(labelText: 'Email', prefixIcon: Icon(Icons.mail_outline)),
-              validator: (v) => AuthProvider.isValidEmail(v ?? '') ? null : 'Enter a valid email',
-            ),
-            const SizedBox(height: 14),
-            TextFormField(
-              controller: _phone,
-              keyboardType: TextInputType.phone,
-              textInputAction: TextInputAction.next,
-              decoration: const InputDecoration(labelText: 'Phone (optional)', prefixIcon: Icon(Icons.phone_outlined)),
-            ),
+            PhoneField(controller: _phone),
             const SizedBox(height: 14),
             PasswordField(
               controller: _password,

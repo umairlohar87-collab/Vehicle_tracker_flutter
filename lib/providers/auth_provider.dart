@@ -1,127 +1,211 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../core/constants.dart';
+import '../core/nav.dart';
+import '../core/phone.dart';
 import '../models/user.dart';
-import '../repositories/user_repo.dart';
+import '../repositories/auth_repo.dart';
+import '../services/api_client.dart';
 import '../services/notification_service.dart';
-import '../services/password_hasher.dart';
 import '../services/prefs_service.dart';
+import '../services/push_service.dart';
 import '../services/session_service.dart';
 
-enum AuthStatus { unknown, signedOut, awaitingOtp, locked, signedIn }
+enum AuthStatus {
+  /// Checking /api/health and the stored session.
+  unknown,
+
+  /// Backend unreachable: nothing else is reachable until Retry succeeds.
+  serviceUnavailable,
+  signedOut,
+  pendingApproval,
+  rejected,
+  locked,
+  signedIn,
+}
 
 class AuthProvider extends ChangeNotifier {
-  final _users = UserRepo();
+  AuthProvider() {
+    _api.onUnreachable = _onUnreachable;
+    _api.onUnauthorized = _onUnauthorized;
+  }
+
+  final _api = ApiClient.instance;
+  final _repo = AuthRepo();
 
   AuthStatus status = AuthStatus.unknown;
   AppUser? user;
 
-  /// Credentials passed, waiting for the OTP step.
-  AppUser? _pendingUser;
-  AppUser? get pendingUser => _pendingUser;
+  /// Phone + password kept in memory (never on disk) while the account waits
+  /// for approval, so Refresh can retry the login.
+  (String, String)? _pendingCredentials;
+  String? get pendingPhone => _pendingCredentials?.$1;
 
-  static final _emailRe = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
-  static bool isValidEmail(String e) => _emailRe.hasMatch(e.trim());
+  bool _bootstrapping = false;
 
-  /// Auto-login from the stored session.
+  void _set(AuthStatus s) {
+    if (status == s) return;
+    status = s;
+    if (s != AuthStatus.signedIn && s != AuthStatus.locked) {
+      // Close every pushed screen: only the gate screen may be visible.
+      rootNavigatorKey.currentState?.popUntil((r) => r.isFirst);
+    }
+    notifyListeners();
+  }
+
+  void _onUnreachable() {
+    if (!_bootstrapping) _set(AuthStatus.serviceUnavailable);
+  }
+
+  void _onUnauthorized() {
+    if (status == AuthStatus.signedIn || status == AuthStatus.locked) logout();
+  }
+
+  /// Startup gate: health check, then auto-login via /api/auth/me.
   Future<void> bootstrap() async {
-    final id = await SessionService.read();
-    final u = id == null ? null : await _users.findById(id);
-    if (u == null) {
-      await SessionService.clear();
-      status = AuthStatus.signedOut;
-    } else {
-      user = u;
-      status = PrefsService.biometricEnabled ? AuthStatus.locked : AuthStatus.signedIn;
+    _bootstrapping = true;
+    status = AuthStatus.unknown;
+    notifyListeners();
+    try {
+      if (!await _api.health()) {
+        _set(AuthStatus.serviceUnavailable);
+        return;
+      }
+      final token = await SessionService.readToken();
+      if (token == null) {
+        _set(_pendingCredentials != null ? AuthStatus.pendingApproval : AuthStatus.signedOut);
+        return;
+      }
+      _api.token = token;
+      user = await _repo.me();
+      _set(PrefsService.biometricEnabled ? AuthStatus.locked : AuthStatus.signedIn);
+      if (status == AuthStatus.signedIn) PushService.registerWithBackend();
+    } on BackendUnreachableException {
+      _set(AuthStatus.serviceUnavailable);
+    } on ApiException catch (e) {
+      await _clearSession();
+      _set(switch (e.code) {
+        'PENDING_APPROVAL' => AuthStatus.pendingApproval,
+        'ACCOUNT_REJECTED' => AuthStatus.rejected,
+        _ => AuthStatus.signedOut,
+      });
+    } finally {
+      _bootstrapping = false;
     }
-    notifyListeners();
   }
 
-  /// Returns an error message, or null on success (then OTP is required).
-  Future<String?> login(String email, String password) async {
-    final u = await _users.findByEmail(email);
-    if (u == null || !PasswordHasher.verify(password, u.salt, u.passwordHash)) {
-      return 'Incorrect email or password.';
+  /// "Retry" on the Service unavailable screen.
+  Future<void> retry() => bootstrap();
+
+  /// Returns an error message, or null on success.
+  Future<String?> login(String phoneInput, String password) async {
+    final phone = normalizePkPhone(phoneInput);
+    if (phone == null) return 'Enter a valid Pakistani mobile number.';
+    try {
+      final result = await _repo.login(phone, password);
+      await SessionService.saveToken(result.token);
+      _api.token = result.token;
+      user = result.user;
+      _pendingCredentials = null;
+      _set(AuthStatus.signedIn);
+      PushService.registerWithBackend();
+      return null;
+    } on ApiException catch (e) {
+      switch (e.code) {
+        case 'PENDING_APPROVAL':
+          _pendingCredentials = (phone, password);
+          _set(AuthStatus.pendingApproval);
+          return null;
+        case 'ACCOUNT_REJECTED':
+          _pendingCredentials = null;
+          _set(AuthStatus.rejected);
+          return null;
+        case 'INVALID_CREDENTIALS':
+          return 'Incorrect phone number or password.';
+        default:
+          return e.message;
+      }
+    } on BackendUnreachableException {
+      return null; // the gate screen takes over
     }
-    _pendingUser = u;
-    status = AuthStatus.awaitingOtp;
-    notifyListeners();
-    return null;
   }
 
-  Future<String?> signup({
-    required String name,
-    required String email,
-    required String phone,
-    required String password,
-  }) async {
-    if (await _users.findByEmail(email) != null) {
-      return 'An account with this email already exists.';
+  /// Creates a PENDING account and shows the waiting screen.
+  Future<String?> signup({required String name, required String phone, required String password}) async {
+    final normalized = normalizePkPhone(phone);
+    if (normalized == null) return 'Enter a valid Pakistani mobile number.';
+    try {
+      await _repo.register(name: name.trim(), phone: normalized, password: password);
+      _pendingCredentials = (normalized, password);
+      _set(AuthStatus.pendingApproval);
+      return null;
+    } on ApiException catch (e) {
+      return e.code == 'PHONE_EXISTS' ? 'An account with this phone number already exists.' : e.message;
+    } on BackendUnreachableException {
+      return null;
     }
-    final salt = PasswordHasher.newSalt();
-    final id = await _users.create(
-      name: name,
-      email: email,
-      phone: phone,
-      passwordHash: PasswordHasher.hash(password, salt),
-      salt: salt,
-    );
-    _pendingUser = await _users.findById(id);
-    status = AuthStatus.awaitingOtp;
-    notifyListeners();
-    return null;
   }
 
-  Future<String?> verifyOtp(String code) async {
-    final u = _pendingUser;
-    if (u == null) return 'Session expired. Please log in again.';
-    if (code.trim() != kDemoOtp) return 'Invalid code. Use $kDemoOtp.';
-    await SessionService.save(u.id);
-    user = u;
-    _pendingUser = null;
-    status = AuthStatus.signedIn;
-    notifyListeners();
-    return null;
+  /// "Refresh" on the pending screen: tries the login again. Returns a
+  /// message to show when the account is still pending, else null.
+  Future<String?> refreshApproval() async {
+    final creds = _pendingCredentials;
+    if (creds == null) {
+      _set(AuthStatus.signedOut);
+      return null;
+    }
+    final err = await login(creds.$1, creds.$2);
+    if (err != null) return err;
+    return status == AuthStatus.pendingApproval ? 'Still waiting for admin approval.' : null;
   }
 
-  void cancelOtp() {
-    _pendingUser = null;
-    status = AuthStatus.signedOut;
-    notifyListeners();
+  /// Leave the pending / rejected screen.
+  void backToLogin() {
+    _pendingCredentials = null;
+    _set(AuthStatus.signedOut);
   }
 
   void unlock() {
     if (user == null) return;
-    status = AuthStatus.signedIn;
-    notifyListeners();
+    _set(AuthStatus.signedIn);
+    PushService.registerWithBackend();
+  }
+
+  Future<void> _clearSession() async {
+    await SessionService.clear();
+    _api.token = null;
+    user = null;
   }
 
   Future<void> logout() async {
-    await SessionService.clear();
+    await _clearSession();
     await NotificationService.cancelAll();
-    user = null;
-    _pendingUser = null;
-    status = AuthStatus.signedOut;
-    notifyListeners();
+    _pendingCredentials = null;
+    _set(AuthStatus.signedOut);
   }
 
-  Future<String?> updateProfile({required String name, required String email, required String phone}) async {
-    final u = user!;
-    final other = await _users.findByEmail(email);
-    if (other != null && other.id != u.id) return 'That email is used by another account.';
-    await _users.updateProfile(u.id, name: name, email: email, phone: phone);
-    user = await _users.findById(u.id);
-    notifyListeners();
-    return null;
+  /// Phone is the login identity and cannot be changed here.
+  Future<String?> updateProfile({required String name, required String email}) async {
+    if (email.trim().isNotEmpty && !isValidEmail(email)) return 'Enter a valid email';
+    try {
+      user = await _repo.updateProfile(name: name.trim(), email: email);
+      notifyListeners();
+      return null;
+    } catch (e) {
+      return apiErrorMessage(e);
+    }
   }
 
   Future<String?> changePassword(String current, String next) async {
-    final u = user!;
-    if (!PasswordHasher.verify(current, u.salt, u.passwordHash)) return 'Current password is incorrect.';
-    final salt = PasswordHasher.newSalt();
-    await _users.updatePassword(u.id, passwordHash: PasswordHasher.hash(next, salt), salt: salt);
-    user = await _users.findById(u.id);
-    notifyListeners();
-    return null;
+    try {
+      await _repo.changePassword(current, next);
+      return null;
+    } on ApiException catch (e) {
+      return e.code == 'INVALID_CURRENT_PASSWORD' ? 'Current password is incorrect.' : e.message;
+    } catch (e) {
+      return apiErrorMessage(e);
+    }
   }
+
+  static final _emailRe = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+  static bool isValidEmail(String e) => _emailRe.hasMatch(e.trim());
 }
