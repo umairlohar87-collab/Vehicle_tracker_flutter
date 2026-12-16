@@ -29,7 +29,7 @@ class NotificationsScreen extends StatelessWidget {
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: np.reload,
+        onRefresh: () => np.reload().catchError((_) {}),
         child: items.isEmpty
             ? ListView(children: const [
                 EmptyState(icon: Icons.notifications_none, title: 'No notifications', message: 'You’re all caught up.'),

@@ -1,3 +1,4 @@
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -7,6 +8,7 @@ import '../../providers/notification_provider.dart';
 import '../../providers/refresh.dart';
 import '../../services/notification_service.dart';
 import '../../services/prefs_service.dart';
+import '../../services/push_service.dart';
 import '../../widgets/app_drawer.dart';
 import '../notifications_screen.dart';
 import '../reminders/reminder_form_screen.dart';
@@ -37,7 +39,55 @@ class _HomeShellState extends State<HomeShell> {
       if (PrefsService.notificationsEnabled) {
         await NotificationService.requestPermission();
       }
+      final opened = PushService.pendingOpen;
+      PushService.pendingOpen = null;
+      if (opened != null && mounted) _openNotifications(opened);
     });
+    PushService.onForegroundMessage = _onForegroundPush;
+    PushService.onOpened = _openNotifications;
+  }
+
+  @override
+  void dispose() {
+    PushService.onForegroundMessage = null;
+    PushService.onOpened = null;
+    super.dispose();
+  }
+
+  /// Foreground push: add it to the list and show it in-app.
+  Future<void> _onForegroundPush(RemoteMessage m) async {
+    if (!mounted) return;
+    await context.read<NotificationProvider>().reload().catchError((_) {});
+    final ctx = rootNavigatorKey.currentContext;
+    if (ctx == null || !ctx.mounted) return;
+    final n = m.notification;
+    showDialog<void>(
+      context: ctx,
+      builder: (c) => AlertDialog(
+        icon: const Icon(Icons.notifications_active_outlined, color: AppColors.danger),
+        title: Text(n?.title ?? 'Vehicle alert'),
+        content: Text(n?.body ?? ''),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Dismiss')),
+          FilledButton(
+            onPressed: () {
+              Navigator.pop(c);
+              _openNotifications(m);
+            },
+            child: const Text('View'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Notification tapped (background / terminated): open the Notification screen.
+  Future<void> _openNotifications(RemoteMessage _) async {
+    if (!mounted) return;
+    await context.read<NotificationProvider>().reload().catchError((_) {});
+    final nav = rootNavigatorKey.currentState;
+    nav?.popUntil((r) => r.isFirst);
+    nav?.push(MaterialPageRoute(builder: (_) => const NotificationsScreen()));
   }
 
   void _goTo(int i) => setState(() => _index = i);
