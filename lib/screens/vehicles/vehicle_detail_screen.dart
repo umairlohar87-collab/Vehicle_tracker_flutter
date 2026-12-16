@@ -4,12 +4,12 @@ import 'package:provider/provider.dart';
 import '../../core/format.dart';
 import '../../core/nav.dart';
 import '../../core/theme.dart';
-import '../../providers/auth_provider.dart';
 import '../../providers/expense_provider.dart';
 import '../../providers/notification_provider.dart';
 import '../../providers/refresh.dart';
 import '../../providers/refueling_provider.dart';
 import '../../providers/vehicle_provider.dart';
+import '../../services/api_client.dart';
 import '../../widgets/common_widgets.dart';
 import '../expenses/add_expense_screen.dart';
 import '../map_screen.dart';
@@ -19,7 +19,7 @@ import '../tabs/dashboard_tab.dart' show AlertTile;
 import 'vehicle_form_screen.dart';
 
 class VehicleDetailScreen extends StatefulWidget {
-  final int vehicleId;
+  final String vehicleId;
   const VehicleDetailScreen({super.key, required this.vehicleId});
 
   @override
@@ -42,22 +42,25 @@ class _VehicleDetailScreenState extends State<VehicleDetailScreen> {
   Future<void> _simulateIgnition() async {
     final vp = context.read<VehicleProvider>();
     final v = vp.find(widget.vehicleId);
-    final user = context.read<AuthProvider>().user;
-    if (v == null || user == null) return;
+    if (v == null) return;
     setState(() => _igniting = true);
-    await vp.simulateIgnition(v, user);
-    if (!mounted) return;
-    await context.read<NotificationProvider>().reload();
-    if (!mounted) return;
-    setState(() => _igniting = false);
-    showSnack(context, 'Ignition alert recorded for ${v.name}');
+    try {
+      await vp.simulateIgnition(v);
+      if (!mounted) return;
+      await context.read<NotificationProvider>().reload();
+      if (!mounted) return;
+      showSnack(context, 'Ignition alert recorded for ${v.name}');
+    } catch (e) {
+      if (mounted) showSnack(context, apiErrorMessage(e), error: true);
+    } finally {
+      if (mounted) setState(() => _igniting = false);
+    }
   }
 
   Future<void> _delete() async {
     final vp = context.read<VehicleProvider>();
     final v = vp.find(widget.vehicleId);
-    final user = context.read<AuthProvider>().user;
-    if (v == null || user == null) return;
+    if (v == null) return;
     final ok = await confirmDialog(
       context,
       title: 'Delete ${v.name}?',
@@ -65,7 +68,12 @@ class _VehicleDetailScreenState extends State<VehicleDetailScreen> {
     );
     if (!ok || !mounted) return;
     final nav = Navigator.of(context);
-    await vp.delete(v.id!, user);
+    try {
+      await vp.delete(v.id!);
+    } catch (e) {
+      if (mounted) showSnack(context, apiErrorMessage(e), error: true);
+      return;
+    }
     if (!mounted) return;
     await refreshAll(context);
     if (!mounted) return;
@@ -167,7 +175,7 @@ class _VehicleDetailScreenState extends State<VehicleDetailScreen> {
                     ),
                     const SizedBox(width: 10),
                     OutlinedButton.icon(
-                      onPressed: () => push(context, MapScreen(vehicleName: v.name)),
+                      onPressed: () => push(context, MapScreen(vehicleId: v.id, vehicleName: v.name)),
                       icon: const Icon(Icons.map_outlined),
                       label: const Text('Map'),
                     ),
