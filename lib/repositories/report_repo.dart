@@ -5,7 +5,7 @@ import '../models/refueling.dart';
 import '../models/vehicle.dart';
 
 class Trip {
-  final int vehicleId;
+  final String vehicleId;
   final DateTime from;
   final DateTime to;
   final double startOdometer;
@@ -46,7 +46,7 @@ class MonthlyReport {
   double? get costPerKm => kmDriven > 0 ? totalCost / kmDriven : null;
 }
 
-/// Pure aggregation over data already loaded from SQLite.
+/// Pure aggregation over data already loaded from the backend.
 class ReportRepo {
   static bool _inMonth(DateTime d, DateTime month) => d.year == month.year && d.month == month.month;
 
@@ -88,7 +88,7 @@ class ReportRepo {
 
   /// Segments between consecutive fill-ups, per vehicle.
   static List<Trip> trips(List<Refueling> refuelings) {
-    final byVehicle = <int, List<Refueling>>{};
+    final byVehicle = <String, List<Refueling>>{};
     for (final r in refuelings) {
       byVehicle.putIfAbsent(r.vehicleId, () => []).add(r);
     }
@@ -132,9 +132,9 @@ class ReportRepo {
     return Map.fromEntries(map.entries.toList()..sort((a, b) => b.value.compareTo(a.value)));
   }
 
-  static String csv(MonthlyReport r, Map<int, Vehicle> vehicles) {
+  static String csv(MonthlyReport r, Map<String, Vehicle> vehicles) {
     String esc(String s) => '"${s.replaceAll('"', '""')}"';
-    String vName(int id) => vehicles[id]?.name ?? 'Vehicle #$id';
+    String vName(String id) => vehicles[id]?.name ?? 'Vehicle';
     final b = StringBuffer()
       ..writeln('Vehicle Tracker - Monthly Report,${esc(monthLabel(r.month))}')
       ..writeln()

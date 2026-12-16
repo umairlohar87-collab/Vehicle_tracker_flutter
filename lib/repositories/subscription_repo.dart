@@ -1,20 +1,10 @@
-import '../db/database_helper.dart';
 import '../models/subscription.dart';
+import '../services/api_client.dart';
 
 class SubscriptionRepo {
-  /// Returns the user's subscription, creating a Free one if missing.
-  Future<Subscription> forUser(int userId) async {
-    final db = await DatabaseHelper.instance.db;
-    var rows = await db.query('subscriptions', where: 'user_id = ?', whereArgs: [userId], limit: 1);
-    if (rows.isEmpty) {
-      await db.insert('subscriptions', {
-        'user_id': userId,
-        'plan': 'free',
-        'status': 'active',
-        'started_at': DateTime.now().millisecondsSinceEpoch,
-      });
-      rows = await db.query('subscriptions', where: 'user_id = ?', whereArgs: [userId], limit: 1);
-    }
-    return Subscription.fromMap(rows.first);
+  /// The user's subscription; the backend creates a Free one if missing.
+  Future<Subscription> mine() async {
+    final res = await ApiClient.instance.get('/api/subscription') as Map<String, dynamic>;
+    return Subscription.fromJson(res['subscription'] as Map<String, dynamic>);
   }
 }

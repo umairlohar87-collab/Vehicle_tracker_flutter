@@ -1,24 +1,15 @@
-import '../db/database_helper.dart';
 import '../models/expense.dart';
-import '_sql.dart';
+import '../services/api_client.dart';
 
 class ExpenseRepo {
-  Future<List<Expense>> listForVehicles(List<int> vehicleIds) async {
-    final db = await DatabaseHelper.instance.db;
-    final rows = await db.query('expenses',
-        where: 'vehicle_id IN ${inPlaceholders(vehicleIds)}',
-        whereArgs: vehicleIds,
-        orderBy: 'date DESC');
-    return rows.map(Expense.fromMap).toList();
+  final _api = ApiClient.instance;
+
+  Future<List<Expense>> list() async {
+    final res = await _api.get('/api/expenses') as Map<String, dynamic>;
+    return [for (final e in res['expenses'] as List) Expense.fromJson(e as Map<String, dynamic>)];
   }
 
-  Future<int> insert(Expense e) async {
-    final db = await DatabaseHelper.instance.db;
-    return db.insert('expenses', e.toMap());
-  }
+  Future<void> insert(Expense e) => _api.post('/api/expenses', e.toJson());
 
-  Future<void> delete(int id) async {
-    final db = await DatabaseHelper.instance.db;
-    await db.delete('expenses', where: 'id = ?', whereArgs: [id]);
-  }
+  Future<void> delete(String id) => _api.delete('/api/expenses/$id');
 }

@@ -1,18 +1,19 @@
-import '../db/database_helper.dart';
 import '../models/refueling.dart';
-import '_sql.dart';
+import '../services/api_client.dart';
 
 class RefuelingRepo {
-  /// All refuelings for [vehicleIds], newest first, each annotated with the
-  /// distance driven since the previous fill-up of the same vehicle.
-  Future<List<Refueling>> listForVehicles(List<int> vehicleIds) async {
-    final db = await DatabaseHelper.instance.db;
-    final rows = await db.query('refuelings',
-        where: 'vehicle_id IN ${inPlaceholders(vehicleIds)}',
-        whereArgs: vehicleIds,
-        orderBy: 'odometer ASC, date ASC');
-    final raw = rows.map(Refueling.fromMap).toList();
-    final lastOdo = <int, double>{};
+  final _api = ApiClient.instance;
+
+  /// All refuelings on the user's vehicles, newest first, each annotated with
+  /// the distance driven since the previous fill-up of the same vehicle.
+  Future<List<Refueling>> list() async {
+    final res = await _api.get('/api/refuelings') as Map<String, dynamic>;
+    final raw = [for (final r in res['refuelings'] as List) Refueling.fromJson(r as Map<String, dynamic>)]
+      ..sort((a, b) {
+        final byOdo = a.odometer.compareTo(b.odometer);
+        return byOdo != 0 ? byOdo : a.date.compareTo(b.date);
+      });
+    final lastOdo = <String, double>{};
     final annotated = <Refueling>[];
     for (final r in raw) {
       final prev = lastOdo[r.vehicleId];
@@ -23,22 +24,8 @@ class RefuelingRepo {
     return annotated;
   }
 
-  /// Inserts the refueling and raises the vehicle odometer if this reading is
-  /// higher than the stored one.
-  Future<int> insert(Refueling r) async {
-    final db = await DatabaseHelper.instance.db;
-    return db.transaction((txn) async {
-      final id = await txn.insert('refuelings', r.toMap());
-      await txn.rawUpdate(
-        'UPDATE vehicles SET odometer = MAX(odometer, ?) WHERE id = ?',
-        [r.odometer, r.vehicleId],
-      );
-      return id;
-    });
-  }
+  /// The backend also raises the vehicle odometer if this reading is higher.
+  Future<void> insert(Refueling r) => _api.post('/api/refuelings', r.toJson());
 
-  Future<void> delete(int id) async {
-    final db = await DatabaseHelper.instance.db;
-    await db.delete('refuelings', where: 'id = ?', whereArgs: [id]);
-  }
+  Future<void> delete(String id) => _api.delete('/api/refuelings/$id');
 }

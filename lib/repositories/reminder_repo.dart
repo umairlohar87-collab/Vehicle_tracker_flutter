@@ -1,29 +1,20 @@
-import '../db/database_helper.dart';
 import '../models/reminder.dart';
-import '_sql.dart';
+import '../services/api_client.dart';
 
 class ReminderRepo {
-  Future<List<Reminder>> listForVehicles(List<int> vehicleIds) async {
-    final db = await DatabaseHelper.instance.db;
-    final rows = await db.query('reminders',
-        where: 'vehicle_id IN ${inPlaceholders(vehicleIds)}',
-        whereArgs: vehicleIds,
-        orderBy: 'is_done ASC, COALESCE(due_date, 9223372036854775807) ASC, due_odometer ASC');
-    return rows.map(Reminder.fromMap).toList();
+  final _api = ApiClient.instance;
+
+  Future<List<Reminder>> list() async {
+    final res = await _api.get('/api/reminders') as Map<String, dynamic>;
+    return [for (final r in res['reminders'] as List) Reminder.fromJson(r as Map<String, dynamic>)];
   }
 
-  Future<int> insert(Reminder r) async {
-    final db = await DatabaseHelper.instance.db;
-    return db.insert('reminders', r.toMap());
+  Future<String> insert(Reminder r) async {
+    final res = await _api.post('/api/reminders', r.toJson()) as Map<String, dynamic>;
+    return (res['reminder'] as Map<String, dynamic>)['id'] as String;
   }
 
-  Future<void> setDone(int id, bool done) async {
-    final db = await DatabaseHelper.instance.db;
-    await db.update('reminders', {'is_done': done ? 1 : 0}, where: 'id = ?', whereArgs: [id]);
-  }
+  Future<void> setDone(String id, bool done) => _api.patch('/api/reminders/$id', {'isDone': done});
 
-  Future<void> delete(int id) async {
-    final db = await DatabaseHelper.instance.db;
-    await db.delete('reminders', where: 'id = ?', whereArgs: [id]);
-  }
+  Future<void> delete(String id) => _api.delete('/api/reminders/$id');
 }
