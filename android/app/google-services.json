@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "538406492303",
+    "project_id": "vehicle-tracker-96ded",
+    "storage_bucket": "vehicle-tracker-96ded.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:538406492303:android:90fd63e231f68c4fcc38fa",
+        "android_client_info": {
+          "package_name": "com.umair.vehicletracker"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBAeivxz7ONHbRJocnLD5LPHZt54snLpD0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

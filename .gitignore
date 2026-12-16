@@ -44,8 +44,8 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 /android/key.properties
-android/app/google-services.json
-lib/firebase_options.dart
+# google-services.json and firebase_options.dart hold public client config and are committed.
+google-services (*).json
 **/*.jks
 **/*.keystore
 .env
