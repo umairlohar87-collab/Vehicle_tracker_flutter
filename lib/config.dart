@@ -1,7 +1,7 @@
 /// Backend base URL, fixed at build time:
 ///
-///   flutter run --dart-define=API_BASE_URL=https://your-backend.example.com
-///   flutter build apk --release --dart-define=API_BASE_URL=https://your-backend.example.com
+///   flutter run --dart-define=API_BASE_URL=https://vehicle-tracker-8f9z.vercel.app
+///   flutter build apk --release --dart-define=API_BASE_URL=https://vehicle-tracker-8f9z.vercel.app
 ///
 /// Never hardcoded and never localhost. An empty value stops the app at start
 /// (see [isApiConfigured] in main.dart).
